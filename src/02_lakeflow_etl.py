@@ -1,8 +1,11 @@
-"""B4L Lakeflow Spark Declarative Pipeline: bronze -> silver (clean, pseudonymised) -> gold (SPEC.md 5.A).
+"""B4L Lakeflow Spark Declarative Pipeline: landing files -> bronze -> silver (clean, pseudonymised) -> gold (SPEC.md 5.A).
 
-Every dataset is a materialized view over batch reads because the generator overwrites bronze on each run.
-Silver lands in the pipeline default schema ({prefix}_silver); gold uses fully-qualified names in {prefix}_gold.
-Players are pseudonymised with HMAC-SHA256 keyed by the secret {b4l.secret_scope}/pseudonymisation_key.
+Bronze: Auto Loader streaming tables in {prefix}_bronze, one per source export landed as raw JSON in the
+{prefix}_bronze.landing volume, with the source file, ingestion time and a rescued-data column for schema drift.
+Silver and gold are materialized views; the job runs the pipeline with a full refresh because the generator replaces
+the landing files on each run. Silver lands in the pipeline default schema ({prefix}_silver); bronze and gold use
+fully-qualified names. Players are pseudonymised with HMAC-SHA256 keyed by the secret
+{b4l.secret_scope}/pseudonymisation_key.
 """
 
 import pandas as pd
@@ -30,7 +33,7 @@ GENIE_TERMS = (
 
 
 def bronze(table: str) -> DataFrame:
-    return spark.read.table(f"{BRONZE_SCHEMA}.{table}")
+    return spark.read.table(f"{BRONZE_SCHEMA}.{table}").drop(*schemas.column_names(schemas.INGEST_COLUMNS))
 
 
 def gold_name(table: str) -> str:
@@ -78,6 +81,41 @@ def _player_uuid_udf(key: str):
 
 
 player_uuid = _player_uuid_udf(HMAC_KEY)
+
+
+# --------------------------------------------------------------------------------------------------
+# Bronze: Auto Loader ingestion of the landed source exports
+# --------------------------------------------------------------------------------------------------
+
+
+def ingest(table: str) -> None:
+    columns = schemas.BRONZE[table]
+
+    @dp.table(
+        name=f"{BRONZE_SCHEMA}.{table}",
+        comment=f"Bronze: {schemas.BRONZE_COMMENTS[table]}. Ingested by Auto Loader from the landing volume.",
+        schema=schemas.ddl(columns + schemas.INGEST_COLUMNS),
+    )
+    @dp.expect("matches_bronze_contract", "_rescued_data IS NULL")
+    def landed():
+        return (
+            spark.readStream.format("cloudFiles")
+            .option("cloudFiles.format", schemas.LANDING_FORMAT)
+            .option("cloudFiles.rescuedDataColumn", "_rescued_data")
+            .option("timestampFormat", schemas.LANDING_TIMESTAMP_FORMAT)
+            .schema(schemas.struct_ddl(columns))
+            .load(schemas.landing_path(CATALOG, PREFIX, table))
+            .select(
+                *schemas.column_names(columns),
+                F.col("_metadata.file_path").alias("_source_file"),
+                F.current_timestamp().alias("_ingested_at"),
+                "_rescued_data",
+            )
+        )
+
+
+for _table in schemas.LANDED_TABLES:
+    ingest(_table)
 
 
 # --------------------------------------------------------------------------------------------------

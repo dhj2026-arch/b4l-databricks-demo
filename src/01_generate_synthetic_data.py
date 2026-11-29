@@ -2,13 +2,16 @@
 # MAGIC %md
 # MAGIC # 01 · Synthetic bronze data for the B4L Smart Badminton Center
 # MAGIC
-# MAGIC Simulates 24 weeks of history plus the next 14 days of bookings for the 16 courts at Malley (SPEC.md 4 and 4.1),
-# MAGIC then overwrites the `{prefix}_bronze` tables with column comments. Steps:
+# MAGIC Simulates 24 weeks of history plus the next 14 days of bookings for the 16 courts at Malley (SPEC.md 4 and 4.1)
+# MAGIC and plays the source systems: Deciplus, weather, calendar and the sponsorship CRM. Steps:
 # MAGIC
-# MAGIC 1. Create the bronze/silver/gold/models schemas and the HMAC pseudonymisation secret if missing.
+# MAGIC 1. Create the bronze/silver/gold/models schemas, the `landing` volume and the HMAC pseudonymisation secret if missing.
 # MAGIC 2. Run the deterministic simulator (`src/b4l`), validate it (hard rules, statistical checks, demo moments).
-# MAGIC 3. Inject ~1% deliberate defects for the Lakeflow expectations and write bronze.
-# MAGIC 4. Fail the task if any hard rule or demo moment failed (statistical checks only warn).
+# MAGIC 3. Inject ~1% deliberate defects for the Lakeflow expectations.
+# MAGIC 4. Drop each source export as raw JSON files in `/Volumes/{catalog}/{prefix}_bronze/landing/<table>/`, the way a
+# MAGIC    scheduled Deciplus export would land. The Lakeflow pipeline (02) ingests them with Auto Loader into bronze
+# MAGIC    streaming tables. Generator metadata (`run_info`, `demo_moments`, `data_quality_report`) stays as tables.
+# MAGIC 5. Fail the task if any hard rule or demo moment failed (statistical checks only warn).
 
 # COMMAND ----------
 
@@ -64,6 +67,8 @@ LAYER_COMMENTS = {
 }
 for layer, comment in LAYER_COMMENTS.items():
     spark.sql(f"CREATE SCHEMA IF NOT EXISTS `{CATALOG}`.`{PREFIX}_{layer}` COMMENT '{comment}'")
+spark.sql(f"CREATE VOLUME IF NOT EXISTS `{CATALOG}`.`{PREFIX}_bronze`.`{schemas.LANDING_VOLUME}` "
+          "COMMENT 'Landing zone: raw source-system exports, ingested by Auto Loader in the Lakeflow pipeline'")
 
 from databricks.sdk import WorkspaceClient
 
@@ -96,38 +101,29 @@ display(report)
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC ## Write bronze (overwrite)
+# MAGIC ## Land the source exports, write the generator metadata
 
 # COMMAND ----------
 
-TABLE_COMMENTS = {
-    "run_info": "Generator run: seed, snapshot date (as_of_date) and generated window",
-    "courts": "The 16 badminton courts (terrains) at Malley, hall and show-court flag",
-    "players": "Players (joueurs) of the booking system, fictitious PII; pseudonymised in silver",
-    "corporate_accounts": "Fictitious companies near Malley whose employees book lunch slots",
-    "pass_wallets": "Prepaid products: Carte prépayée (CHF balance), Pass Liberté and Pass Chrono (hours)",
-    "pass_transactions": "Pass ledger: purchases, debits for bookings, refunds and expiries",
-    "court_blocks": "Courts blocked for Bad'matin, private lessons, club BLA and school sessions (never re-priced)",
-    "bookings": "Court bookings (réservations): 24 weeks of history and the bookings made so far for the next 14 days",
-    "booking_participants": "Everyone on court per booking (2 or 4 players)",
-    "booking_events": "Booking event stream (created, cancelled, no_show, checked_in) with ingestion time",
-    "waitlist": "Waitlist (liste d'attente) requests and their outcome",
-    "check_ins": "Reception check-ins (fréquentation / footfall)",
-    "weather_lausanne": "Daily Lausanne weather (météo); forecast for future days",
-    "calendar": "Calendar with Vaud public and school holidays, closures, day type and Vaudoise Aréna events",
-    "demo_moments": "Seeded demo moments the presenter can point to (drifter, late canceller, Chrono, quiet lunch, rain)",
-    "sponsors": "Fictitious sponsors of the centre (sponsoring)",
-    "sponsor_contracts": "Sponsorship contracts: package, asset, dates, price and promised impressions",
-    "sponsor_activations": "Sponsor activations: QR scans, promo-code redemptions, league matches, event days",
-    "data_quality_report": "Generator data-quality report: hard rules, statistical checks and demo moments",
-}
+table_types = {r.table_name: r.table_type for r in spark.sql(
+    f"SELECT table_name, table_type FROM `{CATALOG}`.information_schema.tables WHERE table_schema = '{PREFIX}_bronze'"
+).collect()}
 
 for name, columns in schemas.BRONZE.items():
     fq = f"{BRONZE}.`{name}`"
     pdf = generator.to_schema(name, bronze[name])
-    comment = TABLE_COMMENTS.get(name, "").replace("'", "\\'")
+    sdf = spark.createDataFrame(pdf, schema=schemas.struct_ddl(columns))
+    if name in schemas.LANDED_TABLES:
+        # The pipeline owns this name as a streaming table; a plain table left by an older run would block it.
+        if table_types.get(name) not in (None, "STREAMING_TABLE"):
+            spark.sql(f"DROP TABLE {fq}")
+        path = schemas.landing_path(CATALOG, PREFIX, name)
+        (sdf.coalesce(1).write.mode("overwrite").option("timestampFormat", schemas.LANDING_TIMESTAMP_FORMAT)
+         .format(schemas.LANDING_FORMAT).save(path))
+        print(f"Landed {path}: {len(pdf):,} rows")
+        continue
+    comment = schemas.BRONZE_COMMENTS.get(name, "").replace("'", "\\'")
     spark.sql(f"CREATE OR REPLACE TABLE {fq} ({schemas.ddl(columns)}) COMMENT '{comment}'")
-    sdf = spark.createDataFrame(pdf, schema=", ".join(f"{c} {t}" for c, t, _ in columns))
     sdf.write.mode("append").saveAsTable(f"{CATALOG}.{PREFIX}_bronze.{name}")
     print(f"Wrote {fq}: {len(pdf):,} rows")
 

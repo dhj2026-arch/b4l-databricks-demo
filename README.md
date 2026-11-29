@@ -8,8 +8,10 @@ A Databricks demo for the [B4L Fondation](https://b4l-fondation.ch/) badminton c
 app plus a commercial *Sponsors* tab in the staff app.
 
 ```text
-01_generate_synthetic_data  ->  b4l_bronze   (24 weeks + next 14 days, deliberate ~1% dirty rows)
-02_lakeflow_etl (SDP)       ->  b4l_silver   (deduplicated, HMAC-pseudonymised, quarantine)
+01_generate_synthetic_data  ->  /Volumes/.../b4l_bronze/landing/<table>/  (raw JSON exports: 24 weeks + next 14 days,
+                                              deliberate ~1% dirty rows) + b4l_bronze run_info, demo_moments, DQ report
+02_lakeflow_etl (SDP)       ->  b4l_bronze   (Auto Loader streaming tables, one per landed feed)
+                            ->  b4l_silver   (deduplicated, HMAC-pseudonymised, quarantine)
                             ->  b4l_gold     (court_utilization_hourly, daily_kpis, player_features,
                                               slot_features, sponsor_metrics)
 03_train_mlflow_models      ->  b4l_models   (fill_probability_model, player_churn_model,
@@ -30,6 +32,35 @@ apps/staff_ops_app          ->  Databricks App "b4l-staff-ops" (heatmap, slots, 
 apps/sponsor_portal_app     ->  Databricks App "b4l-sponsor-portal" (media kit, package calculator, my sponsorship,
                                 methodology & privacy)
 ```
+
+**Lakeflow ingestion and transformation.** The generator plays the source systems (Deciplus, weather, calendar,
+sponsorship CRM): it drops each export as raw JSON in the Unity Catalog volume `b4l_bronze.landing`, one folder per
+feed, as a scheduled Deciplus export would. The Lakeflow Spark Declarative Pipeline
+([`src/02_lakeflow_etl.py`](src/02_lakeflow_etl.py), deployed by
+[`resources/b4l_pipeline.pipeline.yml`](resources/b4l_pipeline.pipeline.yml)) then:
+- **Bronze:** reads each feed with Auto Loader (`cloudFiles`) into a streaming table with the bronze contract from
+  `src/b4l/schemas.py`, plus `_source_file`, `_ingested_at` and `_rescued_data`. The expectation `matches_bronze_contract`
+  counts rows that drift from the contract.
+- **Silver:** deduplicates, replaces player ids with HMAC pseudonyms, applies 32 data-quality rules
+  (`expect`, `expect_or_drop`) and sends invalid bookings to `bookings_quarantine`.
+- **Gold:** builds utilisation, KPIs, player and slot features and sponsor metrics as materialized views.
+
+The Lakeflow Job ([`resources/b4l_demo_job.job.yml`](resources/b4l_demo_job.job.yml)) orchestrates everything on
+serverless: generate, pipeline (full refresh, since each run replaces the landing files), then Genie, tools and
+sponsors in one branch and train, score, Lakebase and backtest in the other. On the reference run, 16 feeds were
+ingested with 0 rows off-contract; silver quarantined 39 bad bookings, removed 196 duplicate events and flagged 26
+malformed phone numbers. With real data, only the landing step changes: a Deciplus export or API pull writes to the
+same volume.
+
+**Who owns the outcome.** Accountable for the headline (about CHF 50k a year): Dominique, Direction of B4L Fondation.
+Proposed lever owners, to confirm with B4L:
+
+| Lever | Owner | Metric they own |
+|---|---|---|
+| Pricing | Direction, with the reception lead approving prices daily | Court revenue per week, off-peak occupancy |
+| Retention | Community and coaching lead | High-risk regulars kept, plays per regular |
+| Waitlist backfill | Reception lead | Late cancellations refilled |
+| Sponsorship | Partnerships lead | Packages sold, renewals, delivery against promise |
 
 **Models.** The fill model learns how demand reacts to price from simulated price tests: the 24 weeks are replayed
 four times with a random price per hour inside the guardrails. Churn uses weekly snapshots of regulars, and

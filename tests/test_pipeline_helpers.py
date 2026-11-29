@@ -181,3 +181,23 @@ def test_pipeline_defines_every_contract_table():
 def test_pipeline_uses_no_forbidden_actions():
     for forbidden in (".collect(", ".toPandas(", ".saveAsTable(", ".save(", "LIVE."):
         assert forbidden not in PIPELINE_SRC
+
+
+def test_landed_tables_are_the_source_exports_and_bronze_metadata_is_not():
+    assert set(schemas.LANDED_TABLES) <= set(schemas.BRONZE)
+    assert set(schemas.BRONZE) - set(schemas.LANDED_TABLES) == {"run_info", "demo_moments", "data_quality_report"}
+    assert set(schemas.BRONZE_COMMENTS) == set(schemas.BRONZE)
+    landed_cols = {c for t in schemas.LANDED_TABLES for c in schemas.column_names(schemas.BRONZE[t])}
+    assert not landed_cols & set(schemas.column_names(schemas.INGEST_COLUMNS))
+
+
+def test_landing_path_is_a_volume_in_the_bronze_schema():
+    assert schemas.landing_path("cat", "b4l", "bookings") == "/Volumes/cat/b4l_bronze/landing/bookings"
+
+
+def test_pipeline_ingests_every_landed_table_with_auto_loader():
+    assert 'format("cloudFiles")' in PIPELINE_SRC
+    assert "for _table in schemas.LANDED_TABLES:" in PIPELINE_SRC
+    assert "_rescued_data IS NULL" in PIPELINE_SRC
+    # Silver reads bronze without the ingestion columns, so the silver contracts are unchanged.
+    assert "drop(*schemas.column_names(schemas.INGEST_COLUMNS))" in PIPELINE_SRC

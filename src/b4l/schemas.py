@@ -207,6 +207,51 @@ BRONZE: dict[str, list[Column]] = {
     ],
 }
 
+BRONZE_COMMENTS = {
+    "run_info": "Generator run: seed, snapshot date (as_of_date) and generated window",
+    "courts": "The 16 badminton courts (terrains) at Malley, hall and show-court flag",
+    "players": "Players (joueurs) of the booking system, fictitious PII; pseudonymised in silver",
+    "corporate_accounts": "Fictitious companies near Malley whose employees book lunch slots",
+    "pass_wallets": "Prepaid products: Carte prépayée (CHF balance), Pass Liberté and Pass Chrono (hours)",
+    "pass_transactions": "Pass ledger: purchases, debits for bookings, refunds and expiries",
+    "court_blocks": "Courts blocked for Bad'matin, private lessons, club BLA and school sessions (never re-priced)",
+    "bookings": "Court bookings (réservations): 24 weeks of history and the bookings made so far for the next 14 days",
+    "booking_participants": "Everyone on court per booking (2 or 4 players)",
+    "booking_events": "Booking event stream (created, cancelled, no_show, checked_in) with ingestion time",
+    "waitlist": "Waitlist (liste d'attente) requests and their outcome",
+    "check_ins": "Reception check-ins (fréquentation / footfall)",
+    "weather_lausanne": "Daily Lausanne weather (météo); forecast for future days",
+    "calendar": "Calendar with Vaud public and school holidays, closures, day type and Vaudoise Aréna events",
+    "demo_moments": "Seeded demo moments the presenter can point to (drifter, late canceller, Chrono, quiet lunch, rain)",
+    "sponsors": "Fictitious sponsors of the centre (sponsoring)",
+    "sponsor_contracts": "Sponsorship contracts: package, asset, dates, price and promised impressions",
+    "sponsor_activations": "Sponsor activations: QR scans, promo-code redemptions, league matches, event days",
+    "data_quality_report": "Generator data-quality report: hard rules, statistical checks and demo moments",
+}
+
+# Source-system exports (Deciplus, weather, calendar, sponsorship CRM) land as raw JSON files in a UC volume and are
+# ingested by Auto Loader into bronze streaming tables. The other bronze tables are generator metadata.
+LANDED_TABLES = (
+    "courts", "players", "corporate_accounts", "pass_wallets", "pass_transactions", "court_blocks", "bookings",
+    "booking_participants", "booking_events", "waitlist", "check_ins", "weather_lausanne", "calendar",
+    "sponsors", "sponsor_contracts", "sponsor_activations",
+)
+LANDING_VOLUME = "landing"
+LANDING_FORMAT = "json"
+# Bronze timestamps are naive Lausanne wall-clock times; writing and reading them with one offset-free pattern in a
+# UTC session keeps them unshifted and keeps microseconds.
+LANDING_TIMESTAMP_FORMAT = "yyyy-MM-dd'T'HH:mm:ss.SSSSSS"
+INGEST_COLUMNS: list[Column] = [
+    ("_source_file", "STRING", "Landing-zone file the row was ingested from (Auto Loader)"),
+    ("_ingested_at", "TIMESTAMP", "When the pipeline ingested the row"),
+    ("_rescued_data", "STRING", "Fields that did not match the bronze contract (schema drift); NULL when clean"),
+]
+
+
+def landing_path(catalog: str, schema_prefix: str, table: str) -> str:
+    return f"/Volumes/{catalog}/{schema_prefix}_bronze/{LANDING_VOLUME}/{table}"
+
+
 # Silver: cleaned, deduplicated, pseudonymised (player_id -> player_uuid via HMAC-SHA256).
 SILVER_TABLES = [
     "courts", "players", "corporate_accounts", "pass_wallets", "court_blocks", "bookings",
@@ -507,3 +552,8 @@ def ddl(columns: list[Column]) -> str:
 
 def column_names(columns: list[Column]) -> list[str]:
     return [c[0] for c in columns]
+
+
+def struct_ddl(columns: list[Column]) -> str:
+    """Spark DDL schema string without comments (for reader schemas)."""
+    return ", ".join(f"{name} {dtype}" for name, dtype, _ in columns)

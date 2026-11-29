@@ -162,6 +162,8 @@ How dynamic pricing treats them (`[ASSUMPTION]`, to confirm):
 | `check_ins` | Arrivals at reception (persons), the basis for footfall |
 | `weather_lausanne` | Daily rain and temperature |
 | `calendar` | Closures, Vaud public holidays, Vaud school holidays, `[ASSUMPTION]` Vaudoise Aréna event days |
+| `sponsors`, `sponsor_contracts` | `[ASSUMPTION]` 5 fictitious sponsors, one contract each (package, asset, dates, CHF per month, promised impressions = media-kit estimate × a promise factor) |
+| `sponsor_activations` | QR-code scans and promo-code redemptions drawn from visits, league matches (Tue/Thu weekday-lunch doubles) and event days (attendance, no player) |
 
 Generation rules:
 - Generate only rentable hours and only on open days. Validate the total against the site's 1,368 slots per week.
@@ -315,9 +317,12 @@ The app service principals get only the grants they need. Lakebase is the only o
    - A "Day outlook" strip (weather, holidays, Aréna events, demand hint) from `get_day_context`.
    - A **real Genie Conversation API** widget.
    - A **Pricing impact** tab (see 5.F).
-2. **`sponsor_portal_app`, the Sponsor Media Kit preview:**
-   - Its service principal can read **only** `gold.sponsor_metrics` (zero PII).
-   - A package calculator for show-court naming rights (`Court_01`–`04`), a Corporate Lunch League title sponsor, perimeter banners across the 16 courts, and the bar and shop. It estimates monthly impressions from footfall.
+   - A **Sponsors** tab (B4L commercial view): every contract with its pacing (impressions delivered vs promised to date, below 95% flagged behind), renewals due within 90 days with a suggested angle, unsold inventory at list price, and engagement to date.
+2. **`sponsor_portal_app`, the Sponsor Portal (separate app, its own service principal):**
+   - Its service principal can read **only** `gold.sponsor_metrics` (zero PII): the **media kit** (audience by month, hall, segment, age band and time of day; cells under 10 people shown as "<10").
+   - A **package calculator** for show-court naming rights (`Court_01`–`04`), the Corporate Lunch League title sponsor, perimeter banners (one hall) and the bar & shop: estimated monthly impressions, indicative CHF list prices, 10% / 15% term discounts for 12 / 24 months, cost per 1,000 impressions and a CSV proposal. Impressions = contacts × an exposure factor per package (`src/b4l/sponsorship.py`), labelled as assumptions.
+   - **My sponsorship**, queried with the signed-in user's token (user authorization, `sql` scope): delivered vs promised impressions by month and cumulative, pacing, players reached, days to renewal, and engagement (QR-code scans, promo-code redemptions, league matches, event days). A Unity Catalog row filter (`gold.sponsor_row_filter` → `sponsor_visible_to(current_user(), sponsor_id)`, mapping in `gold.sponsor_access`, `*` = all sponsors) limits every reporting table to the user's own sponsor. Built by `07_setup_sponsors.py`, which also checks the rule and the grants.
+   - **Methodology & privacy**, with a live access check run as the portal's service principal.
    - Databricks Apps require a workspace login, so this is a sponsor-facing preview, not a public site.
 
 Both apps have a thin data-access layer with local mocks, so `streamlit run app.py` also works offline.
@@ -375,7 +380,7 @@ The same slot can't be observed at two prices, so the comparison is a **simulate
    - Approve and override write-back
 3. **Phase 3:**
    - 05 UC functions wired into the staff app
-   - Sponsor portal
+   - Sponsor data (contracts, activations, delivery, engagement), the `07_setup_sponsors` row filter, the Sponsor Portal and the staff Sponsors tab
    - Optional Agent Bricks Supervisor
 4. **README:**
    - `databricks bundle validate` / `deploy` / `run b4l_demo_job`

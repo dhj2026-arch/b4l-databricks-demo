@@ -4,6 +4,8 @@ A Databricks demo for the [B4L Fondation](https://b4l-fondation.ch/) badminton c
 
 **Phase 1:** synthetic data, the Lakeflow pipeline, the Genie space and a read-only staff app.
 **Phase 2:** models, batch scoring, the static vs. dynamic backtest, and price approvals written to Lakebase.
+**Phase 3:** read-only UC agent tools (concierge drafts, doubles lobbies), and sponsorship: a separate Sponsor Portal
+app plus a commercial *Sponsors* tab in the staff app.
 
 ```text
 01_generate_synthetic_data  ->  b4l_bronze   (24 weeks + next 14 days, deliberate ~1% dirty rows)
@@ -21,7 +23,12 @@ A Databricks demo for the [B4L Fondation](https://b4l-fondation.ch/) badminton c
 05_agent_bricks_tools       ->  b4l_gold     read-only UC functions get_day_context, apply_dynamic_price_with_guardrails,
                                               trigger_player_concierge, find_doubles_partners, get_open_waitlist
 06_setup_genie              ->  Genie space "B4L Smart Badminton Center"
-apps/staff_ops_app          ->  Databricks App "b4l-staff-ops" (heatmap, slots, pricing impact, players, Ask Genie)
+07_setup_sponsors           ->  b4l_gold     (sponsor_contracts, sponsor_delivery_monthly, sponsor_engagement_monthly
+                                              with a row filter; sponsor_access mapping)
+apps/staff_ops_app          ->  Databricks App "b4l-staff-ops" (heatmap, slots, pricing impact, players, sponsors,
+                                Ask Genie)
+apps/sponsor_portal_app     ->  Databricks App "b4l-sponsor-portal" (media kit, package calculator, my sponsorship,
+                                methodology & privacy)
 ```
 
 **Models.** The fill model learns how demand reacts to price from simulated price tests: the 24 weeks are replayed
@@ -57,13 +64,29 @@ and each invited partner in their language with the court and its live price. Th
 logged in one transaction, after checking the court is still open at that price. `setup_tools` checks every function against a Python
 copy of its rules before granting; the app's service principal has `EXECUTE` on the functions only.
 
+**Sponsorship.** Five fictitious sponsors hold contracts on the sellable assets: a named show court, the Corporate
+Lunch League, perimeter banners in a hall, or the bar & shop. Impressions are counted from completed bookings: contacts
+(player visits on the court, in the hall or at weekday lunch, or people checked in) times an exposure factor per
+package (`src/b4l/sponsorship.py`, labelled as assumptions). The promise in each contract is the media-kit estimate at
+signature; engagement is QR-code scans, promo-code redemptions, league matches and event days. Gold cells with fewer
+than 10 people are hidden. The **Sponsor Portal** is a separate app with its own service principal, which can read
+`gold.sponsor_metrics` (the anonymous media kit) and nothing else. *My sponsorship* is queried with the signed-in
+user's token (Databricks Apps user authorization, `sql` scope), and a Unity Catalog row filter
+(`gold.sponsor_row_filter`, driven by `gold.sponsor_access`) shows each user only their own sponsor. The demo maps the
+job owner to Banque Léman (SP001) and the staff app's service principal to all sponsors (`*`). `setup_sponsors`
+checks all of this: the owner reads only SP001, the staff app sees all, an unmapped user and the portal's service
+principal see none, and the portal has no access to `player_features`. The portal's *Methodology & privacy* tab runs
+the same check live as its service principal. In the staff app, the *Sponsors* tab shows every contract with its
+pacing, the contracts behind on delivery, renewals due within 90 days and unsold inventory.
+
 ## Deploy and run (FEVM workspace)
 
 ```bash
 databricks auth login --profile fevm-serverless-stable-yqq46w   # if the token has expired
 databricks bundle validate
 databricks bundle deploy                                         # job, pipeline, app, Lakebase project
-databricks bundle run staff_ops_app                              # deploy and start the app
+databricks bundle run staff_ops_app                              # deploy and start the staff app
+databricks bundle run sponsor_portal_app                         # deploy and start the Sponsor Portal
 databricks bundle run b4l_demo_job                               # generate -> pipeline -> Genie, train -> score -> Lakebase, backtest (~10 min)
 ```
 
@@ -77,6 +100,7 @@ databricks bundle run b4l_demo_job                               # generate -> p
   - `n_players` (default 3000).
   - `secret_scope` (default `b4l`).
 - On first run, the generator creates the secret scope `b4l` with a random `pseudonymisation_key`. Keep it: changing the key changes every `player_uuid`. The pipeline reads it with `dbutils.secrets.get` and fails if it is missing.
+- `setup_sponsors` maps the job owner to SP001 (widget `demo_sponsor_user`, `demo_sponsor_id`) and grants the Sponsor Portal's service principal; deploy both apps before the job, or rerun `--only setup_sponsors`.
 - The app is granted access by the `setup_genie` task. If the app didn't exist yet when the job ran, run `databricks bundle run b4l_demo_job --only setup_genie` after deploying it.
 
 ### Run the app locally
@@ -87,6 +111,9 @@ B4L_USE_MOCK=true streamlit run app.py                    # offline, determinist
 DATABRICKS_CONFIG_PROFILE=fevm-serverless-stable-yqq46w DATABRICKS_WAREHOUSE_ID=<id> \
   B4L_LAKEBASE_ENDPOINT=projects/b4l-ops/branches/production/endpoints/primary streamlit run app.py
 ```
+
+For the Sponsor Portal: `cd apps/sponsor_portal_app && B4L_USE_MOCK=true streamlit run app.py`. Live locally, both
+the "app" and the "user" are your own identity, so the access check shows everything readable.
 
 ### Tests and data profile
 

@@ -171,6 +171,31 @@ BRONZE: dict[str, list[Column]] = {
         ("player_id", "STRING", "Player, if any"),
         ("booking_id", "STRING", "Booking, if any"),
     ],
+    "sponsors": [
+        ("sponsor_id", "STRING", "Sponsor (fictitious company)"),
+        ("sponsor_name", "STRING", "Company name"),
+        ("sector", "STRING", "Business sector"),
+    ],
+    "sponsor_contracts": [
+        ("contract_id", "STRING", "Sponsorship contract"),
+        ("sponsor_id", "STRING", "Sponsor"),
+        ("package", "STRING", "show_court_naming, lunch_league_title, perimeter_banners or bar_shop"),
+        ("asset", "STRING", "Named court (Court_01-04), hall (Main Hall / West Hall), Corporate Lunch League or Bar & shop"),
+        ("start_date", "DATE", "First day of the contract"),
+        ("end_date", "DATE", "Last day of the contract"),
+        ("price_chf_month", "DOUBLE", "Price per month in CHF"),
+        ("promised_impressions_month", "DOUBLE", "Impressions per month promised in the proposal (media-kit estimate)"),
+    ],
+    "sponsor_activations": [
+        ("activation_id", "STRING", "One activation record"),
+        ("contract_id", "STRING", "Contract"),
+        ("activation_type", "STRING", "qr_scan, promo_redemption, league_match or event_day"),
+        ("activation_ref", "STRING", "Groups records of one activation (a league match or an event day)"),
+        ("activation_ts", "TIMESTAMP", "When it happened"),
+        ("player_id", "STRING", "Player (PII key, bronze only); null for event days"),
+        ("persons", "INT", "People involved (event attendance; 1 otherwise)"),
+        ("amount_chf", "DOUBLE", "Spend at the bar or shop with the promo code"),
+    ],
     "data_quality_report": [
         ("run_id", "STRING", "Generator run"),
         ("run_ts", "TIMESTAMP", "Run time"),
@@ -186,7 +211,7 @@ BRONZE: dict[str, list[Column]] = {
 SILVER_TABLES = [
     "courts", "players", "corporate_accounts", "pass_wallets", "court_blocks", "bookings",
     "booking_participants", "booking_events", "waitlist", "check_ins", "weather", "calendar",
-    "bookings_quarantine",
+    "bookings_quarantine", "sponsors", "sponsor_contracts", "sponsor_activations",
 ]
 
 GOLD: dict[str, list[Column]] = {
@@ -295,6 +320,59 @@ GOLD: dict[str, list[Column]] = {
         ("check_in_persons", "INT", "Footfall at reception (null if suppressed)"),
         ("court_hours", "DOUBLE", "Court-hours played (null if suppressed)"),
         ("suppressed", "BOOLEAN", "True when unique_players < 10"),
+    ],
+}
+
+# Written by 07_setup_sponsors.py into {prefix}_gold; the first three carry the sponsor row filter.
+SPONSOR_GOLD: dict[str, list[Column]] = {
+    "sponsor_contracts": [
+        ("sponsor_id", "STRING", "Sponsor"),
+        ("sponsor_name", "STRING", "Sponsor company (fictitious)"),
+        ("sector", "STRING", "Business sector"),
+        ("contract_id", "STRING", "Contract"),
+        ("package", "STRING", "show_court_naming, lunch_league_title, perimeter_banners or bar_shop"),
+        ("package_label", "STRING", "Package name"),
+        ("asset", "STRING", "Named court, hall, Corporate Lunch League or Bar & shop"),
+        ("start_date", "DATE", "First day"),
+        ("end_date", "DATE", "Last day"),
+        ("months", "INT", "Contract length in months"),
+        ("price_chf_month", "DOUBLE", "CHF per month"),
+        ("contract_value_chf", "DOUBLE", "CHF over the contract"),
+        ("promised_impressions_month", "DOUBLE", "Impressions per month promised"),
+        ("status", "STRING", "active, ended or upcoming at the snapshot date"),
+        ("days_to_end", "INT", "Days from the snapshot to the end date"),
+        ("renewal_due", "BOOLEAN", "Active and ending within 90 days"),
+    ],
+    "sponsor_delivery_monthly": [
+        ("sponsor_id", "STRING", "Sponsor"),
+        ("contract_id", "STRING", "Contract"),
+        ("month", "DATE", "First day of the month"),
+        ("days_covered", "INT", "Contract days in the month up to the snapshot"),
+        ("is_partial_month", "BOOLEAN", "Fewer days covered than the month has"),
+        ("basis_contacts", "DOUBLE", "Visits (or people checked in, for the bar) that count for the asset"),
+        ("unique_players", "INT", "Distinct players reached (null if fewer than 10)"),
+        ("impressions_delivered", "DOUBLE", "Basis x impressions per contact"),
+        ("impressions_promised", "DOUBLE", "Promised per month, pro rata of the days covered"),
+        ("delivery_pct", "DOUBLE", "Delivered / promised"),
+        ("cum_impressions_delivered", "DOUBLE", "Delivered since the contract (or history) start"),
+        ("cum_impressions_promised", "DOUBLE", "Promised since the contract (or history) start"),
+        ("suppressed", "BOOLEAN", "True when fewer than 10 players: metrics hidden"),
+    ],
+    "sponsor_engagement_monthly": [
+        ("sponsor_id", "STRING", "Sponsor"),
+        ("contract_id", "STRING", "Contract"),
+        ("month", "DATE", "First day of the month"),
+        ("activation_type", "STRING", "qr_scan, promo_redemption, league_match or event_day"),
+        ("activations", "INT", "Scans, redemptions, matches or event days"),
+        ("participants", "INT", "People involved (event attendance included)"),
+        ("unique_players", "INT", "Distinct players (null for event days, or if fewer than 10)"),
+        ("amount_chf", "DOUBLE", "Spend with promo codes"),
+        ("suppressed", "BOOLEAN", "True when fewer than 10 people: metrics hidden"),
+    ],
+    "sponsor_access": [
+        ("principal", "STRING", "User email or service principal application id"),
+        ("sponsor_id", "STRING", "Sponsor the principal may see, or * for all"),
+        ("note", "STRING", "Why"),
     ],
 }
 

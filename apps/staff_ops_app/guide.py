@@ -119,6 +119,21 @@ booking system.
   court is not reserved in this demo.
 """
 
+SPONSORS = """
+B4L's view of every sponsorship contract (the Sponsor Portal shows each sponsor only their own).
+- **Impressions** are counted from completed bookings: contacts (player visits on the named court, in the hall, at
+  weekday lunch, or people checked in) times an exposure factor per package. **Promised** is the media-kit estimate
+  at signature; the current month is pro rata.
+- **Pacing** = impressions delivered to date ÷ promised to date. Below 95% is flagged **behind**.
+- **Renewals** lists contracts ending within 90 days, with a suggested angle: lead with results, or prepare a
+  make-good when delivery is behind.
+- **Unsold inventory** = named courts, halls, the lunch league and the bar without an active contract.
+- **Engagement** = QR-code scans, promo-code redemptions, league matches and event-day attendance; months with fewer
+  than 10 people are hidden.
+- Demo story: *Volant Sports* (banners, Main Hall) is behind and renews in December; prepare the make-good, then pitch
+  the free show courts and the West Hall banners.
+"""
+
 GENIE = """
 Ask in French or English; answers come from the same gold tables as the other tabs.
 - Follow-up questions keep the context (e.g. *"et par segment ?"*). **New conversation** resets it.

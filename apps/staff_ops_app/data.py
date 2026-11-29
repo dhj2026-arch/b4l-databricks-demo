@@ -19,6 +19,7 @@ import agent_tools as at
 import day_outlook
 import domain as d
 import mock_data
+import sponsor_rules as sr
 
 _IDENT = re.compile(r"^[A-Za-z0-9_\-]+$")
 
@@ -92,6 +93,12 @@ class Backend(Protocol):
     def open_waitlist(self, start: date, n_days: int = 7) -> pd.DataFrame: ...
 
     def organisers(self, limit: int = 300) -> pd.DataFrame: ...
+
+    def sponsor_contracts(self) -> pd.DataFrame: ...
+
+    def sponsor_delivery(self) -> pd.DataFrame: ...
+
+    def sponsor_engagement(self) -> pd.DataFrame: ...
 
 
 CURVE_SLOT_COLUMNS = ["slot_key", "slot_start_ts", "tier", "demo_label", "base_price_chf", "recommended_price_chf"]
@@ -205,6 +212,15 @@ class MockBackend:
         p = p[p["preferred_hour"].notna() & (p["plays_last_30d"] > 0)]
         return (p.sort_values(["plays_last_30d", "player_uuid"], ascending=[False, True])[at.PLAYER_PICK_COLUMNS]
                 .head(limit).reset_index(drop=True))
+
+    def sponsor_contracts(self) -> pd.DataFrame:
+        return mock_data.sponsor_contracts(self._as_of)
+
+    def sponsor_delivery(self) -> pd.DataFrame:
+        return mock_data.sponsor_delivery(self._as_of)
+
+    def sponsor_engagement(self) -> pd.DataFrame:
+        return mock_data.sponsor_engagement(self._as_of)
 
 
 def _convert(series: pd.Series, type_name: str) -> pd.Series:
@@ -400,6 +416,19 @@ class SqlBackend:
             f"""SELECT {', '.join(at.PLAYER_PICK_COLUMNS)} FROM {self.gold}.player_features
             WHERE preferred_hour IS NOT NULL AND plays_last_30d > 0
             ORDER BY plays_last_30d DESC, player_uuid LIMIT {int(limit)}""")
+
+    def sponsor_contracts(self) -> pd.DataFrame:
+        return self.query(f"SELECT * FROM {self.gold}.sponsor_contracts ORDER BY contract_id")[
+            sr.GOLD_CONTRACT_COLUMNS]
+
+    def sponsor_delivery(self) -> pd.DataFrame:
+        return self.query(f"SELECT * FROM {self.gold}.sponsor_delivery_monthly ORDER BY contract_id, month")[
+            sr.DELIVERY_COLUMNS]
+
+    def sponsor_engagement(self) -> pd.DataFrame:
+        return self.query(
+            f"SELECT * FROM {self.gold}.sponsor_engagement_monthly ORDER BY contract_id, month, activation_type")[
+            sr.ENGAGEMENT_COLUMNS]
 
 
 def databricks_client() -> tuple[Any | None, str]:

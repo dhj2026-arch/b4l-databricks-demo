@@ -12,7 +12,7 @@ from datetime import datetime, time, timedelta
 import numpy as np
 import pandas as pd
 
-from b4l import demand, schemas, synth, validate
+from b4l import demand, schemas, sponsorship, synth, validate
 from b4l import pricing_rules as pr
 from b4l.synth import World, rng_for
 
@@ -76,6 +76,10 @@ def build_bronze(world: World, res: demand.SimResult) -> dict[str, pd.DataFrame]
     out["weather_lausanne"] = world.weather.copy()
     out["calendar"] = world.calendar.copy()
     out["demo_moments"] = _demo_moments(world, out)
+    v = sponsorship.visits(b, out["booking_participants"], checks, world.calendar, "player_id")
+    sp = sponsorship.generate(v, world.as_of, world.window_start, world.seed)
+    out["sponsors"], out["sponsor_contracts"] = sp["sponsors"], sp["sponsor_contracts"]
+    out["sponsor_activations"] = sp["sponsor_activations"].rename(columns={"player_key": "player_id"})
     return out
 
 

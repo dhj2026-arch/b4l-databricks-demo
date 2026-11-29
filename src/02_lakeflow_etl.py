@@ -14,6 +14,7 @@ from pyspark.sql import functions as F
 from b4l import pipeline_helpers as ph
 from b4l import pricing_rules as pr
 from b4l import schemas
+from b4l import sponsorship as sp
 
 CATALOG = spark.conf.get("b4l.catalog")
 PREFIX = spark.conf.get("b4l.schema_prefix")
@@ -284,6 +285,33 @@ def weather():
 @dp.expect("valid_day_type", "day_type IN ('weekday', 'weekend_holiday', 'closed')")
 def calendar():
     return bronze("calendar").dropDuplicates(["date"])
+
+
+@dp.materialized_view(comment="Silver: sponsors (sponsoring partners, fictitious companies) of the centre")
+@dp.expect_or_drop("has_sponsor_id", "sponsor_id IS NOT NULL")
+def sponsors():
+    return bronze("sponsors").dropDuplicates(["sponsor_id"])
+
+
+@dp.materialized_view(comment="Silver: sponsorship contracts (package, asset, dates, price, promised impressions)")
+@dp.expect_or_drop("valid_contract_dates", "start_date IS NOT NULL AND end_date >= start_date")
+@dp.expect_or_drop("known_package", ph.in_list_sql("package", sp.PACKAGES))
+def sponsor_contracts():
+    return bronze("sponsor_contracts").dropDuplicates(["contract_id"])
+
+
+@dp.materialized_view(
+    comment="Silver: sponsor activations (QR scans, promo-code redemptions, league matches, event days) with "
+    "pseudonymised player_uuid; event days have no player"
+)
+@dp.expect_or_drop("known_activation_type", ph.in_list_sql("activation_type", sp.ACTIVATION_TYPES))
+def sponsor_activations():
+    return (
+        bronze("sponsor_activations")
+        .dropDuplicates(["activation_id"])
+        .withColumn("player_uuid", player_uuid(F.col("player_id")))
+        .drop("player_id")
+    )
 
 
 # --------------------------------------------------------------------------------------------------

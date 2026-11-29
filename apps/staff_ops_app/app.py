@@ -12,6 +12,7 @@ import streamlit as st
 import agent_tools as at
 import domain as d
 import guide
+import sponsor_rules as sr
 from data import Settings, make_backend, occupancy, pricing_headline, underfilled_slots
 from day_outlook import CONDITION_ICON, HINT_SEPARATOR
 from genie_client import SAMPLE_QUESTIONS, GenieClient
@@ -130,8 +131,8 @@ with st.sidebar:
 st.title("B4L Fondation · Smart Badminton Center")
 st.caption("Reception & Ops Cockpit · Cockpit accueil et exploitation")
 
-tab_heat, tab_slots, tab_pricing, tab_players, tab_genie = st.tabs(
-    ["🗓️ Court heatmap", "💶 Slots & prices", "📈 Pricing impact", "👥 Players", "💬 Ask Genie"]
+tab_heat, tab_slots, tab_pricing, tab_players, tab_sponsors, tab_genie = st.tabs(
+    ["🗓️ Court heatmap", "💶 Slots & prices", "📈 Pricing impact", "👥 Players", "🤝 Sponsors", "💬 Ask Genie"]
 )
 
 # ---------------------------------------------------------------- heatmap
@@ -777,6 +778,96 @@ with tab_players:
                                     "duration_minutes": "Minutes", "court_id": "Court",
                                     "created_at": st.column_config.DatetimeColumn("Created", format="DD.MM HH:mm"),
                                     "player_uuids": "Players in", "spots_open": "Spots open"})
+
+# ---------------------------------------------------------------- sponsors
+with tab_sponsors:
+    st.subheader("Sponsors (partenaires) · commercial view")
+    st.caption("All sponsorship contracts, delivery against what was promised, renewals and unsold inventory. "
+               "Sponsors see only their own contract in the Sponsor Portal (Unity Catalog row filter).")
+    how_to_read(guide.SPONSORS)
+    contracts = fetch("sponsor_contracts")
+    delivery = fetch("sponsor_delivery")
+    engagement = fetch("sponsor_engagement")
+    if contracts is not None and delivery is not None and engagement is not None:
+        if contracts.empty:
+            st.info("No sponsor rows visible: run the `setup_sponsors` job task (it maps this app to all sponsors).")
+        pace = sr.pacing(delivery)
+        view = contracts.merge(pace, on="contract_id", how="left")
+        active = view[view["status"] == "active"]
+        due = active[active["renewal_due"]]
+        k = st.columns(5)
+        k[0].metric("Active contracts", len(active))
+        k[1].metric("Contracted per month", chf(active["price_chf_month"].sum()))
+        k[2].metric("Contract value", chf(active["contract_value_chf"].sum()))
+        k[3].metric(f"Renewals ≤ {sr.RENEWAL_WINDOW_DAYS} days", len(due))
+        k[4].metric("Behind on delivery", int(active["behind"].fillna(False).sum()),
+                    help=f"Cumulative impressions delivered below {sr.BEHIND_PACE:.0%} of what was promised to date")
+
+        flags = np.where(view["behind"].fillna(False), "⚠️ behind", "✅ on track")
+        flags = np.where(view["renewal_due"], [f"{f} · 🔁 renewal" for f in flags], flags)
+        st.dataframe(
+            view.assign(flag=flags)[["flag", "sponsor_name", "package_label", "asset", "end_date", "days_to_end",
+                                     "price_chf_month", "promised_impressions_month", "delivered", "promised",
+                                     "pace"]],
+            hide_index=True, use_container_width=True,
+            column_config={
+                "flag": "Status", "sponsor_name": "Sponsor", "package_label": "Package", "asset": "Asset",
+                "end_date": st.column_config.DateColumn("Ends", format="DD.MM.YYYY"), "days_to_end": "Days left",
+                "price_chf_month": st.column_config.NumberColumn("CHF / month", format="%.0f"),
+                "promised_impressions_month": st.column_config.NumberColumn("Promised / month", format="%.0f"),
+                "delivered": st.column_config.NumberColumn("Delivered to date", format="%.0f"),
+                "promised": st.column_config.NumberColumn("Promised to date", format="%.0f"),
+                "pace": st.column_config.ProgressColumn("Pacing", format="percent", min_value=0, max_value=1.5),
+            })
+
+        fig = go.Figure()
+        for cid, g in delivery.sort_values("month").groupby("contract_id"):
+            name = contracts.loc[contracts["contract_id"] == cid, "sponsor_name"]
+            ratio = pd.to_numeric(g["cum_impressions_delivered"]) / pd.to_numeric(g["cum_impressions_promised"])
+            fig.add_scatter(x=pd.to_datetime(g["month"]), y=ratio, mode="lines+markers",
+                            name=name.iloc[0] if len(name) else cid)
+        fig.add_hline(y=1.0, line_dash="dot", annotation_text="promised")
+        fig.add_hline(y=sr.BEHIND_PACE, line_dash="dash", line_color="red", annotation_text="behind")
+        fig.update_layout(height=320, margin=dict(t=30, b=10), title="Cumulative delivery vs promise",
+                          yaxis_tickformat=".0%", legend=dict(orientation="h"))
+        st.plotly_chart(fig, use_container_width=True)
+
+        c1, c2 = st.columns(2)
+        with c1:
+            st.markdown(f"**Renewals due within {sr.RENEWAL_WINDOW_DAYS} days**")
+            if due.empty:
+                st.caption("None.")
+            for r in due.sort_values("days_to_end").itertuples(index=False):
+                note = ("behind on delivery: prepare a make-good (bonus impressions or an event day) before the "
+                        "renewal talk" if r.behind else "on track: lead with the results")
+                st.markdown(f"- **{r.sponsor_name}** · {r.package_label} ({r.asset}) · ends {r.end_date:%d.%m.%Y} "
+                            f"({r.days_to_end} days) · pacing {r.pace:.0%} → {note}")
+        with c2:
+            st.markdown("**Unsold inventory** (list prices)")
+            free = sr.unsold(contracts)
+            st.dataframe(free, hide_index=True, use_container_width=True,
+                         column_config={"package": "Package", "asset": "Asset",
+                                        "list_price_chf_month": st.column_config.NumberColumn("List CHF / month",
+                                                                                              format="%.0f")})
+            st.caption(f"Up to {chf(free['list_price_chf_month'].sum())} per month at list price.")
+
+        st.markdown("**Engagement to date**")
+        e = engagement.assign(n=pd.to_numeric(engagement["activations"]),
+                              people=pd.to_numeric(engagement["participants"]),
+                              amount=pd.to_numeric(engagement["amount_chf"]))
+        summary = (e.groupby(["contract_id", "activation_type"])
+                   .agg(activations=("n", "sum"), people=("people", "sum"), amount_chf=("amount", lambda x: x.sum(min_count=1)),
+                        hidden_months=("suppressed", "sum")).reset_index()
+                   .merge(contracts[["contract_id", "sponsor_name"]], on="contract_id"))
+        summary["activation_type"] = summary["activation_type"].map(sr.ACTIVATION_LABEL)
+        st.dataframe(summary[["sponsor_name", "activation_type", "activations", "people", "amount_chf",
+                              "hidden_months"]], hide_index=True, use_container_width=True,
+                     column_config={"sponsor_name": "Sponsor", "activation_type": "Activation",
+                                    "activations": st.column_config.NumberColumn("Count", format="%.0f"),
+                                    "people": st.column_config.NumberColumn("People", format="%.0f"),
+                                    "amount_chf": st.column_config.NumberColumn("Spend CHF", format="%.0f"),
+                                    "hidden_months": st.column_config.NumberColumn(
+                                        f"Months < {sr.K_ANONYMITY_MIN} (hidden)", format="%d")})
 
 # ---------------------------------------------------------------- genie
 with tab_genie:

@@ -1,0 +1,14 @@
+resources:
+  apps:
+    sponsor_portal_app:
+      name: b4l-sponsor-portal
+      description: "B4L Sponsor Media Kit and sponsorship reporting (preview): audience, package calculator, my sponsorship"
+      source_code_path: ../apps/sponsor_portal_app
+      user_api_scopes:
+        - sql
+      resources:
+        - name: sql-warehouse
+          description: SQL warehouse for gold.sponsor_metrics and the signed-in sponsor's reporting
+          sql_warehouse:
+            id: ${var.warehouse_id}
+            permission: CAN_USE

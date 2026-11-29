@@ -14,6 +14,7 @@ import numpy as np
 import pandas as pd
 
 import domain as d
+import sponsor_rules as sr
 
 GOLD_COLUMNS: dict[str, list[str]] = {
     "court_utilization_hourly": [
@@ -463,3 +464,65 @@ def price_recommendations(as_of: date) -> pd.DataFrame:
     r["applied_rule"] = np.where(r["booked_courts_now"] >= r["courts_available"], "fully_booked",
                                  np.where(r["price_change_pct"] == 0, "keep_tariff", "within_bounds"))
     return r[PRICE_REC_COLUMNS].reset_index(drop=True)
+
+
+# ---------------------------------------------------------------- sponsors (staff "Sponsors" tab)
+
+# contract, sponsor, name, sector, package, asset, start offset (months), months, CHF/month, promised/month, pace
+_MOCK_CONTRACTS = [
+    ("C001", "SP001", "Banque Léman", "Banking", sr.SHOW_COURT, "Court_01", -8, 12, 1350.0, 6600.0, 1.04),
+    ("C002", "SP002", "Volant Sports", "Sports retail", sr.BANNERS, sr.MAIN_HALL, -5, 7, 1200.0, 10800.0, 0.92),
+    ("C003", "SP003", "Café du Lac", "Food & beverage", sr.BAR_SHOP, sr.BAR_ASSET, -10, 12, 630.0, 13900.0, 1.08),
+    ("C004", "SP004", "Nexa Tech", "Technology", sr.LUNCH_LEAGUE, sr.LEAGUE_ASSET, -2, 10, 1500.0, 5300.0, 1.14),
+    ("C005", "SP005", "Vaud Énergie", "Energy", sr.SHOW_COURT, "Court_02", -4, 12, 1350.0, 6000.0, 1.15),
+]
+_MOCK_ACTIVATIONS = {"C001": (sr.QR_SCAN, 18), "C002": (sr.PROMO, 50), "C003": (sr.PROMO, 460),
+                     "C004": (sr.LEAGUE_MATCH, 68), "C005": (sr.QR_SCAN, 14)}
+
+
+def _month_start(d: date, offset: int) -> date:
+    m = d.year * 12 + d.month - 1 + offset
+    return date(m // 12, m % 12 + 1, 1)
+
+
+def sponsor_contracts(as_of: date) -> pd.DataFrame:
+    rows = []
+    for cid, sid, name, sector, package, asset, offset, months, price, promised, _ in _MOCK_CONTRACTS:
+        start = _month_start(as_of, offset)
+        end = _month_start(start, months) - timedelta(days=1)
+        days = (end - as_of).days
+        rows.append((sid, name, sector, cid, package, sr.PACKAGE_LABEL[package], asset, start, end, months, price,
+                     price * months, promised, "active", days, days <= sr.RENEWAL_WINDOW_DAYS))
+    return pd.DataFrame(rows, columns=sr.GOLD_CONTRACT_COLUMNS)
+
+
+def sponsor_delivery(as_of: date) -> pd.DataFrame:
+    first = _month_start(as_of, -5)
+    rows = []
+    for cid, sid, *_, offset, months, _, promised, pace in _MOCK_CONTRACTS:
+        start = max(_month_start(as_of, offset), first)
+        m, cum_d, cum_p = start, 0, 0
+        while m <= as_of:
+            nxt = _month_start(m, 1)
+            month_days = (nxt - m).days
+            days = as_of.day - 1 if nxt > as_of else month_days
+            p = round(promised * days / month_days)
+            dl = round(p * pace * (0.85 if m.month in (7, 8) else 1.05))
+            cum_d, cum_p = cum_d + dl, cum_p + p
+            rows.append((sid, cid, m, days, days < month_days, round(dl / 2), round(dl / 4), dl, p, dl / p,
+                         cum_d, cum_p, False))
+            m = nxt
+    return pd.DataFrame(rows, columns=sr.DELIVERY_COLUMNS)
+
+
+def sponsor_engagement(as_of: date) -> pd.DataFrame:
+    rows = []
+    for r in sponsor_delivery(as_of).itertuples(index=False):
+        kind, n = _MOCK_ACTIVATIONS[r.contract_id]
+        n = round(n * r.days_covered / 30)
+        people = n * 4 if kind == sr.LEAGUE_MATCH else n
+        hidden = people < sr.K_ANONYMITY_MIN
+        amount = round(n * 9.5, 2) if kind == sr.PROMO else None
+        rows.append((r.sponsor_id, r.contract_id, r.month, kind, None if hidden else n, None if hidden else people,
+                     None if hidden else people, None if hidden else amount, hidden))
+    return pd.DataFrame(rows, columns=sr.ENGAGEMENT_COLUMNS)

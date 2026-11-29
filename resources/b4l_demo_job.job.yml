@@ -19,6 +19,8 @@ resources:
           default: "3000"
         - name: staff_app_name
           default: ${resources.apps.staff_ops_app.name}
+        - name: sponsor_app_name
+          default: ${resources.apps.sponsor_portal_app.name}
         - name: lakebase_project
           default: ${resources.postgres_projects.b4l_ops.project_id}
       tasks:
@@ -41,6 +43,11 @@ resources:
             - task_key: setup_genie
           notebook_task:
             notebook_path: ../src/05_agent_bricks_tools.py
+        - task_key: setup_sponsors
+          depends_on:
+            - task_key: setup_genie
+          notebook_task:
+            notebook_path: ../src/07_setup_sponsors.py
         - task_key: train_models
           depends_on:
             - task_key: lakeflow_etl

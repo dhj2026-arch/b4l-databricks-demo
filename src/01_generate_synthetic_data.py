@@ -116,6 +116,9 @@ TABLE_COMMENTS = {
     "weather_lausanne": "Daily Lausanne weather (météo); forecast for future days",
     "calendar": "Calendar with Vaud public and school holidays, closures, day type and Vaudoise Aréna events",
     "demo_moments": "Seeded demo moments the presenter can point to (drifter, late canceller, Chrono, quiet lunch, rain)",
+    "sponsors": "Fictitious sponsors of the centre (sponsoring)",
+    "sponsor_contracts": "Sponsorship contracts: package, asset, dates, price and promised impressions",
+    "sponsor_activations": "Sponsor activations: QR scans, promo-code redemptions, league matches, event days",
     "data_quality_report": "Generator data-quality report: hard rules, statistical checks and demo moments",
 }
 

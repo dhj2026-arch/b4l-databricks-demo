@@ -13,12 +13,13 @@ import agent_tools as at
 import domain as d
 import guide
 import sponsor_rules as sr
+import ui
 from data import Settings, make_backend, occupancy, pricing_headline, underfilled_slots
 from day_outlook import CONDITION_ICON, HINT_SEPARATOR
 from genie_client import SAMPLE_QUESTIONS, GenieClient
 from ops_store import DECIDABLE, LOG_LIMIT, DecisionError, make_ops_store, short_uuid, slot_time
 
-st.set_page_config(page_title="B4L Reception & Ops Cockpit", page_icon="🏸", layout="wide")
+ui.setup("B4L Reception & Ops Cockpit")
 
 SETTINGS = Settings()
 
@@ -98,38 +99,40 @@ except Exception as e:  # noqa: BLE001
 ops, ops_reason = get_ops_store(backend, backend.name)
 
 # ---------------------------------------------------------------- sidebar
+stale_days = (date.today() - AS_OF).days
 with st.sidebar:
-    st.markdown("### 🏸 B4L Fondation")
-    st.caption("Ch. du Viaduc 12, 1008 Prilly · 16 courts")
-    if backend.name == "live":
-        st.success(f"Data source: **live** · {backend_reason}")
-        st.caption(f"`{SETTINGS.catalog}.{SETTINGS.schema_prefix}_gold`")
-    else:
-        st.warning(f"Data source: **mock** · {backend_reason}")
-    st.metric("As-of date (snapshot)", AS_OF.strftime("%a %d %b %Y"))
-    st.caption(
-        f"History {LO:%d %b} → {AS_OF - timedelta(days=1):%d %b}; "
-        f"bookings so far until {HI:%d %b}."
-    )
-    stale_days = (date.today() - AS_OF).days
+    ui.sidebar_brand("B4L Fondation", "Ch. du Viaduc 12, 1008 Prilly · 16 courts")
+    ui.sidebar_date("As-of date (snapshot)", AS_OF.strftime("%a %d %b %Y"),
+                    f"History {LO:%d %b} → {AS_OF - timedelta(days=1):%d %b} · "
+                    f"bookings so far until {HI:%d %b}")
     if stale_days > 0:
         st.warning(
             f"Snapshot is {stale_days} day{'s' if stale_days > 1 else ''} old: days from {AS_OF:%d %b} still "
             "count as upcoming. Re-run `b4l_demo_job` before a demo."
         )
-    with st.expander("ℹ️ About the snapshot"):
-        st.markdown(guide.SNAPSHOT)
-    if st.button("↻ Refresh data"):
+    if st.button("↻ Refresh data", use_container_width=True):
         st.cache_data.clear()
         st.rerun()
     st.divider()
-    if ops.name == "live":
-        st.caption(f"Price decisions: **Lakebase** `{ops_reason}` · `{SETTINGS.ops_schema}`")
+    if backend.name == "live":
+        ui.sidebar_status(f"Data: **live** · {backend_reason}")
+        st.caption(f"`{SETTINGS.catalog}.{SETTINGS.schema_prefix}_gold`")
     else:
-        st.caption(f"Price decisions: **in-memory mock** ({ops_reason}); lost when the app restarts.")
+        ui.sidebar_status(f"Data: **mock** · {backend_reason}", ok=False)
+    if ops.name == "live":
+        ui.sidebar_status(f"Decisions: **Lakebase** · {ops_reason} · {SETTINGS.ops_schema}")
+    else:
+        ui.sidebar_status(f"Decisions: **in-memory mock** ({ops_reason}); lost when the app restarts.", ok=False)
+    with st.expander("ℹ️ About the snapshot"):
+        st.markdown(guide.SNAPSHOT)
 
-st.title("B4L Fondation · Smart Badminton Center")
-st.caption("Reception & Ops Cockpit · Cockpit accueil et exploitation")
+ui.header(
+    "Reception & Ops Cockpit",
+    "B4L Fondation · Smart Badminton Center, Prilly · Cockpit accueil et exploitation",
+    [(f"Snapshot {AS_OF:%a %d %b %Y}", "warn" if stale_days > 0 else ""),
+     ("Live data" if backend.name == "live" else "Mock data", "ok" if backend.name == "live" else "warn"),
+     ("Decisions in Lakebase" if ops.name == "live" else "Decisions in memory", "ok" if ops.name == "live" else "warn")],
+)
 
 tab_heat, tab_slots, tab_pricing, tab_players, tab_sponsors, tab_genie = st.tabs(
     ["🗓️ Court heatmap", "💶 Slots & prices", "📈 Pricing impact", "👥 Players", "🤝 Sponsors", "💬 Ask Genie"]
@@ -164,13 +167,17 @@ with tab_heat:
 
                 m = st.columns(5)
                 m[0].metric(
-                    "Occupancy (taux d'occupation)", f"{k['occupancy_rate']:.0%}",
+                    "Occupancy", f"{k['occupancy_rate']:.0%}",
                     None if p is None else f"{(k['occupancy_rate'] - p['occupancy_rate']) * 100:+.1f} pts",
+                    help="Taux d'occupation: booked + blocked minutes / rentable minutes",
                 )
-                m[1].metric("Revenue (chiffre d'affaires)", chf(k["revenue_chf"]), delta("revenue_chf", "{:+,.0f}"))
-                m[2].metric("Bookings (réservations)", int(k["bookings"]), delta("bookings"))
-                m[3].metric("Check-in persons (fréquentation)", int(k["check_in_persons"]), delta("check_in_persons"))
-                m[4].metric("Waitlist (liste d'attente)", int(k["waitlist_requests"]), delta("waitlist_requests"))
+                m[1].metric("Revenue", chf(k["revenue_chf"]), delta("revenue_chf", "{:+,.0f}"),
+                            help="Chiffre d'affaires from court rental")
+                m[2].metric("Bookings", int(k["bookings"]), delta("bookings"), help="Réservations")
+                m[3].metric("Check-ins", int(k["check_in_persons"]), delta("check_in_persons"),
+                            help="Fréquentation: people checked in at reception")
+                m[4].metric("Waitlist", int(k["waitlist_requests"]), delta("waitlist_requests"),
+                            help="Liste d'attente: requests for this day")
                 if p is not None:
                     st.caption("Deltas vs the same weekday one week earlier.")
 
@@ -195,8 +202,8 @@ with tab_heat:
             fig = go.Figure(
                 go.Heatmap(
                     z=occ.to_numpy(), x=x_labels, y=y_labels, customdata=custom, text=text.to_numpy(),
-                    texttemplate="%{text}", zmin=0, zmax=100, colorscale="Blues",
-                    colorbar={"title": "Occupancy %"}, xgap=2, ygap=2,
+                    texttemplate="%{text}", zmin=0, zmax=100, colorscale=ui.SEQUENTIAL,
+                    colorbar={"title": "Occupancy %", "thickness": 12}, xgap=3, ygap=3,
                     hovertemplate=(
                         "<b>%{y} · %{x}</b><br>Tier: %{customdata[0]}<br>Base price: CHF %{customdata[1]:.0f}"
                         "<br>Occupancy: %{z:.0f}%<br>Booked: %{customdata[2]:.0f} min · "
@@ -205,11 +212,13 @@ with tab_heat:
                     ),
                 )
             )
-            fig.update_yaxes(autorange="reversed")
-            fig.update_layout(height=560, margin={"l": 10, "r": 10, "t": 30, "b": 10},
+            fig.update_yaxes(autorange="reversed", showgrid=False)
+            fig.update_xaxes(showgrid=False, side="top")
+            fig.update_layout(height=560, margin={"l": 10, "r": 10, "t": 50, "b": 10},
                               title=f"{day:%A %d %B %Y} · {hall_choice} · rentable hours "
                                     f"{d.rentable_window(dtype)[0]:%H:%M}–{d.rentable_window(dtype)[1]:%H:%M}")
-            st.plotly_chart(fig, use_container_width=True)
+            with st.container(border=True):
+                st.plotly_chart(fig, use_container_width=True)
             st.caption(
                 "⛔ = court block (Bad'matin, private lesson, club BLA or school) · ★ = Prime Show Court · "
                 f"Hall occupancy {occupancy(hourly):.0%}. Hover a cell for tier and base price."
@@ -244,29 +253,32 @@ with tab_slots:
         s["start"] = pd.to_datetime(s["slot_start_ts"]).dt.strftime("%H:%M")
         s["tier_label"] = s["tier"].map(d.tier_label)
         n_under = int(s["underfilled"].sum())
+        ui.section("Demand for the day", "Bookings so far against the usual fill of the same weekday and time")
         m = st.columns(4)
-        m[0].metric("Slots (créneaux)", len(s))
-        m[1].metric("Under-filled candidates", n_under)
+        m[0].metric("Slots", len(s), help="Créneaux: start times on this day")
+        m[1].metric("Under-filled", n_under, help="Candidates for a demand-based price")
         m[2].metric("Courts booked so far", int(s["booked_courts_now"].sum()))
         m[3].metric("Waitlist requests", int(s["waitlist_requests"].fillna(0).sum()))
 
         fig = go.Figure()
         fig.add_bar(
             x=s["start"], y=s["booked_share"] * 100, name="Booked now (%)",
-            marker_color=["#e4572e" if u else "#4c78a8" for u in s["underfilled"]],
+            marker_color=[ui.ORANGE if u else ui.BLUE for u in s["underfilled"]],
             customdata=s[["tier_label", "base_price_chf", "booked_courts_now", "courts_available"]],
             hovertemplate="%{x} · %{customdata[0]} · CHF %{customdata[1]:.0f}<br>"
                           "%{customdata[2]} / %{customdata[3]} courts booked<extra></extra>",
         )
         fig.add_scatter(
             x=s["start"], y=s["hist_fill_rate_4w"] * 100, name="Fill rate, last 4 weeks (%)",
-            mode="lines+markers", line={"color": "#333", "dash": "dot"},
+            mode="lines+markers", line={"color": ui.NAVY, "dash": "dot"},
         )
         fig.update_layout(
-            height=380, margin={"l": 10, "r": 10, "t": 30, "b": 10}, yaxis_title="%", yaxis_range=[0, 105],
-            legend={"orientation": "h", "y": 1.12}, title=f"{slot_day:%A %d %B %Y} · red = under-filled",
+            height=360, margin={"l": 10, "r": 10, "t": 60, "b": 10}, yaxis_title="%", yaxis_range=[0, 105],
+            legend={"orientation": "h", "y": 1.02, "yanchor": "bottom", "x": 1, "xanchor": "right"},
+            title=f"{slot_day:%A %d %B %Y} · orange = under-filled", bargap=0.25,
         )
-        st.plotly_chart(fig, use_container_width=True)
+        with st.container(border=True):
+            st.plotly_chart(fig, use_container_width=True)
 
         table = s[[
             "start", "tier_label", "base_price_chf", "courts_available", "booked_courts_now", "booked_share",
@@ -274,12 +286,12 @@ with tab_slots:
         ]]
         try:
             styled = table.style.apply(
-                lambda row: ["background-color: #fde2dc" if row["underfilled"] else "" for _ in row], axis=1
+                lambda row: ["background-color: #FFECE7" if row["underfilled"] else "" for _ in row], axis=1
             )
         except (AttributeError, ImportError):
             styled = table
         st.dataframe(
-            styled, hide_index=True, use_container_width=True,
+            styled, hide_index=True, use_container_width=True, height=300,
             column_config={
                 "start": "Start",
                 "tier_label": "Tier (tarif)",
@@ -300,7 +312,8 @@ with tab_slots:
     elif slots is not None:
         st.info("No slot features for this day.")
 
-    st.subheader("Price decisions · one court at a time")
+    ui.section("Price decisions · one court at a time",
+               "Pick a start time, review the AI price per court, then approve it or override within the guardrails")
     flash = st.session_state.pop("decision_flash", None)
     if flash:
         st.success(flash)
@@ -323,71 +336,73 @@ with tab_slots:
                             index=int(changed[0]) if len(changed) else 0, format_func=summary_label,
                             key=f"decision_slot_{slot_day}")
         slot = summary.iloc[pick]
-        st.caption(f"Why: {slot['reason']}")
+        st.info(f"**Why this price:** {slot['reason']}", icon="💡")
         courts = ops.court_slots(slot["slot_key"])
-        st.dataframe(
-            courts[["court_id", "hall_zone", "status", "dynamic_price_chf", "recommended_price_chf", "decided_by",
-                    "decided_at", "decision_reason"]],
-            hide_index=True, use_container_width=True,
-            column_config={
-                "court_id": "Court", "hall_zone": "Hall", "status": "Status",
-                "dynamic_price_chf": st.column_config.NumberColumn("Live price", format="CHF %.0f"),
-                "recommended_price_chf": st.column_config.NumberColumn("AI price", format="CHF %.0f"),
-                "decided_by": "Decided by",
-                "decided_at": st.column_config.DatetimeColumn("Decided at", format="DD.MM HH:mm"),
-                "decision_reason": "Reason",
-            },
-        )
-        open_courts = courts[courts["status"].isin(DECIDABLE)]
-        if open_courts.empty:
-            st.info("No open court at this time: booked and blocked courts keep their price.")
-        else:
-            court = st.selectbox(
-                "Court", open_courts["slot_id"].tolist(), key=f"decision_court_{slot['slot_key']}",
-                format_func=lambda sid: (lambda r: f"{r['court_id']} · {r['status']} · live CHF "
-                                                   f"{r['dynamic_price_chf']:.0f}")(
-                    open_courts.set_index("slot_id").loc[sid]),
+        left, right = st.columns([3, 2], gap="medium")
+        with left:
+            st.dataframe(
+                courts[["court_id", "hall_zone", "status", "dynamic_price_chf", "recommended_price_chf",
+                        "decided_by", "decided_at", "decision_reason"]],
+                hide_index=True, use_container_width=True, height=420,
+                column_config={
+                    "court_id": "Court", "hall_zone": "Hall", "status": "Status",
+                    "dynamic_price_chf": st.column_config.NumberColumn("Live price", format="CHF %.0f"),
+                    "recommended_price_chf": st.column_config.NumberColumn("AI price", format="CHF %.0f"),
+                    "decided_by": "Decided by",
+                    "decided_at": st.column_config.DatetimeColumn("Decided at", format="DD.MM HH:mm"),
+                    "decision_reason": "Reason",
+                },
             )
-            row = open_courts.set_index("slot_id").loc[court]
-            lo, hi = d.price_bounds(row["tier"])
-            actor = current_actor()
-            c1, c2 = st.columns(2)
-            with c1:
-                st.markdown(f"**Approve AI price** · CHF {row['recommended_price_chf']:.0f}")
-                if st.button(f"✅ Approve CHF {row['recommended_price_chf']:.0f} for {row['court_id']}",
-                             key="approve_btn"):
-                    try:
-                        r = ops.approve(court, actor)
-                        st.session_state["decision_flash"] = (
-                            f"Approved CHF {r['dynamic_price_chf']:.0f} on {r['court_id']} at "
-                            f"{slot_time(r['slot_key'])}.")
-                        st.rerun()
-                    except DecisionError as e:
-                        st.error(str(e))
-            with c2:
-                with st.form("override_form", clear_on_submit=True):
-                    st.markdown(f"**Manual override** · CHF {lo:.0f}–{hi:.0f} for {d.tier_label(row['tier'])}")
-                    price = st.number_input("Price (CHF)", min_value=lo, max_value=hi, step=1.0,
-                                            value=float(min(max(row["recommended_price_chf"], lo), hi)))
-                    reason = st.text_input("Reason (required)", placeholder="e.g. Club tournament warm-up")
-                    if st.form_submit_button(f"✏️ Override {row['court_id']}"):
+        open_courts = courts[courts["status"].isin(DECIDABLE)]
+        with right:
+            if open_courts.empty:
+                st.info("No open court at this time: booked and blocked courts keep their price.")
+            else:
+                with st.container(border=True):
+                    court = st.selectbox(
+                        "Court", open_courts["slot_id"].tolist(), key=f"decision_court_{slot['slot_key']}",
+                        format_func=lambda sid: (lambda r: f"{r['court_id']} · {r['status']} · live CHF "
+                                                           f"{r['dynamic_price_chf']:.0f}")(
+                            open_courts.set_index("slot_id").loc[sid]),
+                    )
+                    row = open_courts.set_index("slot_id").loc[court]
+                    lo, hi = d.price_bounds(row["tier"])
+                    actor = current_actor()
+                    st.markdown(f"**Approve the AI price** · CHF {row['recommended_price_chf']:.0f}")
+                    if st.button(f"✅ Approve CHF {row['recommended_price_chf']:.0f} for {row['court_id']}",
+                                 key="approve_btn", type="primary", use_container_width=True):
                         try:
-                            g = backend.guardrail(court, float(price))
-                            if g is None:
-                                raise DecisionError(f"No slot features for {slot_time(row['slot_key'])}.")
-                            if g["applied_rule"] != "within_bounds" or g["final_price_chf"] != price:
-                                raise DecisionError(f"Guardrails: {g['reason']} (CHF {g['final_price_chf']:.0f}).")
-                            r = ops.override(court, price, reason, actor)
+                            r = ops.approve(court, actor)
                             st.session_state["decision_flash"] = (
-                                f"Override CHF {r['dynamic_price_chf']:.0f} on {r['court_id']} at "
-                                f"{slot_time(r['slot_key'])} · guardrails: {g['reason'].lower()}.")
+                                f"Approved CHF {r['dynamic_price_chf']:.0f} on {r['court_id']} at "
+                                f"{slot_time(r['slot_key'])}.")
                             st.rerun()
                         except DecisionError as e:
                             st.error(str(e))
-            st.caption(f"Signed in as {actor}. Overrides are checked with `apply_dynamic_price_with_guardrails` "
-                       "first; every decision is logged below.")
+                    with st.form("override_form", clear_on_submit=True, border=False):
+                        st.markdown(f"**Or override** · CHF {lo:.0f}–{hi:.0f} for {d.tier_label(row['tier'])}")
+                        price = st.number_input("Price (CHF)", min_value=lo, max_value=hi, step=1.0,
+                                                value=float(min(max(row["recommended_price_chf"], lo), hi)))
+                        reason = st.text_input("Reason (required)", placeholder="e.g. Club tournament warm-up")
+                        if st.form_submit_button(f"✏️ Override {row['court_id']}", use_container_width=True):
+                            try:
+                                g = backend.guardrail(court, float(price))
+                                if g is None:
+                                    raise DecisionError(f"No slot features for {slot_time(row['slot_key'])}.")
+                                if g["applied_rule"] != "within_bounds" or g["final_price_chf"] != price:
+                                    raise DecisionError(
+                                        f"Guardrails: {g['reason']} (CHF {g['final_price_chf']:.0f}).")
+                                r = ops.override(court, price, reason, actor)
+                                st.session_state["decision_flash"] = (
+                                    f"Override CHF {r['dynamic_price_chf']:.0f} on {r['court_id']} at "
+                                    f"{slot_time(r['slot_key'])} · guardrails: {g['reason'].lower()}.")
+                                st.rerun()
+                            except DecisionError as e:
+                                st.error(str(e))
+                    st.caption(f"Signed in as {actor}. Overrides are checked with "
+                               "`apply_dynamic_price_with_guardrails` first; every decision is logged below.")
 
-    st.subheader(f"Action log · latest {LOG_LIMIT}")
+    ui.section(f"Action log · latest {LOG_LIMIT}", "Price decisions, concierge messages and lobbies, newest first")
     try:
         log = ops.action_log(LOG_LIMIT)
     except Exception as e:  # noqa: BLE001
@@ -397,7 +412,8 @@ with tab_slots:
         st.caption("No decisions or concierge actions yet.")
     elif log is not None:
         st.dataframe(
-            log.assign(slot_key=log["slot_key"].map(lambda k: slot_time(k) if isinstance(k, str) else None)), hide_index=True, use_container_width=True,
+            log.assign(slot_key=log["slot_key"].map(lambda k: slot_time(k) if isinstance(k, str) else None)),
+            hide_index=True, use_container_width=True, height=320,
             column_config={
                 "ts": st.column_config.DatetimeColumn("When (UTC)", format="DD.MM HH:mm:ss"),
                 "actor": "Who", "action_type": "Action", "status": "Status", "summary": "What", "court_id": "Court",
@@ -427,6 +443,7 @@ with tab_pricing:
         rev = head.loc[order, "revenue_change_per_week_chf"]
         pct = head.loc[order, "revenue_change_pct"]
         occ = head.loc[order, "offpeak_occupancy_change_pts"]
+        ui.section("Static tariff vs dynamic prices", "Replay of the last 24 weeks with the recommended prices")
         m = st.columns(3)
         m[0].metric("Revenue change per week", f"{chf(rev.min())} to {chf(rev.max())}",
                     f"{pct.min():+.1%} to {pct.max():+.1%}", delta_color="off")
@@ -444,13 +461,15 @@ with tab_pricing:
         change = by_tier["dynamic_revenue_chf"] - by_tier["static_revenue_chf"]
         labels = [d.tier_label(t) for t in by_tier.index]
         fig = go.Figure()
-        fig.add_bar(x=labels, y=by_tier["static_revenue_chf"], name="Tariff (static)", marker_color="#9aa5b1")
-        fig.add_bar(x=labels, y=by_tier["dynamic_revenue_chf"], name="Dynamic prices", marker_color="#4c78a8",
+        fig.add_bar(x=labels, y=by_tier["static_revenue_chf"], name="Tariff (static)", marker_color=ui.LIGHT)
+        fig.add_bar(x=labels, y=by_tier["dynamic_revenue_chf"], name="Dynamic prices", marker_color=ui.BLUE,
                     text=[f"{c:+,.0f}".replace(",", "'") for c in change], textposition="outside")
         fig.update_layout(barmode="group", height=360, margin={"l": 10, "r": 10, "t": 40, "b": 10},
-                          yaxis_title="CHF over 24 weeks", legend={"orientation": "h", "y": 1.12},
+                          yaxis_title="CHF over 24 weeks",
+                          legend={"orientation": "h", "y": 1.02, "yanchor": "bottom", "x": 1, "xanchor": "right"},
                           title=f"Revenue by tier · {SCENARIOS[scenario].lower()} · labels = change in CHF")
-        st.plotly_chart(fig, use_container_width=True)
+        with st.container(border=True):
+            st.plotly_chart(fig, use_container_width=True)
 
         c1, c2 = st.columns(2)
         weeks = sorted(g["week_start"].unique())
@@ -458,13 +477,14 @@ with tab_pricing:
         for col, field, title in ((c1, "static_occupancy", "Occupancy at the tariff"),
                                   (c2, "dynamic_occupancy", "Occupancy with dynamic prices")):
             z = g.pivot(index="tier", columns="week_start", values=field).reindex(index=list(d.TIERS), columns=weeks)
-            hm = go.Figure(go.Heatmap(z=z.to_numpy() * 100, x=x, y=labels, zmin=0, zmax=100, colorscale="Blues",
-                                      colorbar={"title": "%"},
+            hm = go.Figure(go.Heatmap(z=z.to_numpy() * 100, x=x, y=labels, zmin=0, zmax=100, colorscale=ui.SEQUENTIAL,
+                                      colorbar={"title": "%", "thickness": 12}, xgap=2, ygap=2,
                                       hovertemplate="%{y} · week of %{x}<br>Occupancy %{z:.0f}%<extra></extra>"))
             hm.update_layout(height=300, margin={"l": 10, "r": 10, "t": 40, "b": 10}, title=title)
-            col.plotly_chart(hm, use_container_width=True)
+            with col.container(border=True):
+                st.plotly_chart(hm, use_container_width=True)
 
-    st.subheader("One slot: why this price?")
+    ui.section("One slot: why this price?", "Expected courts booked and revenue at each candidate price")
     curve_slots = fetch("demand_curve_slots")
     if curve_slots is not None and not curve_slots.empty:
         def slot_label(i: int) -> str:
@@ -480,12 +500,12 @@ with tab_pricing:
             rec = curve[curve["is_recommended"]]
             fig = go.Figure()
             fig.add_bar(x=curve["candidate_price_chf"], y=curve["expected_courts_booked"], name="Expected courts booked",
-                        marker_color="#c9d6e3", yaxis="y2", hovertemplate="CHF %{x:.0f}: %{y:.1f} courts<extra></extra>")
+                        marker_color=ui.LIGHT, yaxis="y2", hovertemplate="CHF %{x:.0f}: %{y:.1f} courts<extra></extra>")
             fig.add_scatter(x=curve["candidate_price_chf"], y=curve["expected_revenue_chf"], name="Expected revenue",
-                            mode="lines+markers", line={"color": "#4c78a8"},
+                            mode="lines+markers", line={"color": ui.BLUE, "width": 3},
                             hovertemplate="CHF %{x:.0f}: CHF %{y:.0f} expected<extra></extra>")
-            for frame, name, symbol, color in ((tariff, "Tariff", "diamond", "#333"),
-                                               (rec, "Recommended", "star", "#e4572e")):
+            for frame, name, symbol, color in ((tariff, "Tariff", "diamond", ui.NAVY),
+                                               (rec, "Recommended", "star", ui.ORANGE)):
                 fig.add_scatter(x=frame["candidate_price_chf"], y=frame["expected_revenue_chf"], name=name,
                                 mode="markers", marker={"symbol": symbol, "size": 16, "color": color})
             fig.update_layout(
@@ -512,14 +532,14 @@ with tab_pricing:
                              f"{chf(r['expected_revenue_chf'])}.")
                 st.caption(text)
 
-    st.subheader("Upcoming price changes")
+    ui.section("Upcoming price changes", "Recommended price vs tariff for every upcoming start time")
     recs = fetch("price_recommendations")
     if recs is not None and not recs.empty:
         pc = recs["price_change_pct"].astype(float) * 100
-        hist = go.Figure(go.Histogram(x=pc, xbins={"start": -42.5, "end": 42.5, "size": 5}, marker_color="#4c78a8",
+        hist = go.Figure(go.Histogram(x=pc, xbins={"start": -42.5, "end": 42.5, "size": 5}, marker_color=ui.BLUE,
                                       hovertemplate="%{x}%: %{y} slots<extra></extra>"))
         for edge in (-100 * d.MAX_MOVE_PCT, 100 * d.MAX_MOVE_PCT):
-            hist.add_vline(x=edge, line={"color": "#e4572e", "dash": "dash"}, annotation_text="guardrail")
+            hist.add_vline(x=edge, line={"color": ui.ORANGE, "dash": "dash"}, annotation_text="guardrail")
         hist.update_layout(height=300, margin={"l": 10, "r": 10, "t": 30, "b": 10}, bargap=0.05,
                            xaxis_title="Recommended vs tariff (%)", yaxis_title="Upcoming slots", xaxis_range=[-45, 45])
         st.plotly_chart(hist, use_container_width=True)
@@ -531,260 +551,267 @@ with tab_pricing:
 # ---------------------------------------------------------------- players
 with tab_players:
     how_to_read(guide.PLAYERS)
-    c1, c2 = st.columns(2)
-    with c1:
-        st.subheader("At-risk regulars (risque de départ)")
-        min_baseline = st.number_input(
-            "Regular = usual plays per 30 days ≥", 2.0, 20.0, 2.0, step=0.5, key="min_baseline",
-            help="Average over days 31-120 before the snapshot; flagged when the last 30 days fell to ≤ 35% of it.",
-        )
-        risk = fetch("at_risk_players", float(min_baseline), 200)
-        if risk is not None:
-            st.metric("Players flagged", len(risk))
-            st.dataframe(
-                risk.assign(play_change_pct=pd.to_numeric(risk["play_change_pct"], errors="coerce") * 100),
-                hide_index=True, use_container_width=True, height=420,
-                column_config={
-                    "player_uuid": st.column_config.TextColumn("Player (pseudonymised)", width="medium"),
-                    "play_change_pct": st.column_config.NumberColumn("Change", format="%.0f%%"),
-                    "avg_monthly_plays_baseline": st.column_config.NumberColumn("Usual / 30 d", format="%.1f"),
-                    "plays_prev_30d": "Prev 30 d",
-                    "plays_last_30d": "Last 30 d",
-                    "days_since_last_play": "Days since last play",
-                },
-            )
-    with c2:
-        st.subheader("Pass Chrono expiring ≤ 14 days")
-        chrono = fetch("expiring_chrono", 14)
-        if chrono is not None:
-            with_hours = chrono[chrono["pass_hours_remaining"].fillna(0) > 0]
-            st.metric("Passes with unused hours", len(with_hours), f"{int(with_hours['pass_hours_remaining'].sum())} h left")
-            st.dataframe(
-                chrono, hide_index=True, use_container_width=True, height=420,
-                column_config={
-                    "player_uuid": st.column_config.TextColumn("Player (pseudonymised)", width="medium"),
-                    "pass_hours_remaining": "Hours left",
-                    "pass_expires_at": st.column_config.DatetimeColumn("Expires", format="DD.MM.YYYY"),
-                    "days_to_pass_expiry": "Days to expiry",
-                },
-            )
-
     actor = current_actor()
     flash = st.session_state.pop("players_flash", None)
     if flash:
         st.success(flash)
-
-    st.subheader("Concierge · draft a message, staff approve")
-    st.caption("Drafts come from the UC function `trigger_player_concierge` in the player's language. Approving "
-               "logs the message in Lakebase; nothing is sent to the player in this demo.")
-    trigger = st.radio("Trigger", at.TRIGGERS, format_func=at.TRIGGER_LABELS.get, horizontal=True,
-                       key="concierge_trigger")
-    if trigger == at.WAITLIST_BACKFILL:
-        wl = fetch("open_waitlist", AS_OF, d.FUTURE_DAYS)
-        cands = None if wl is None else wl.drop_duplicates("player_uuid").assign(
-            label=lambda f: [f"{short_uuid(u)} · waiting for {pd.Timestamp(t):%a %d %b %H:%M} · party of {n} · {lang}"
-                             for u, t, n, lang in zip(f["player_uuid"], f["window_start_ts"], f["party_size"],
-                                                      f["preferred_lang"])])
-    elif trigger == at.PASS_EXPIRY:
-        ch = fetch("expiring_chrono", at.PASS_REMINDER_DAYS)
-        cands = None if ch is None else ch[ch["pass_hours_remaining"].fillna(0) > 0].assign(
-            label=lambda f: [f"{short_uuid(u)} · {int(h)} h left · expires in {int(n)} days · {lang}"
-                             for u, h, n, lang in zip(f["player_uuid"], f["pass_hours_remaining"],
-                                                      f["days_to_pass_expiry"], f["preferred_lang"])])
-    elif trigger == at.RETENTION_VOUCHER:
-        rk = fetch("at_risk_players", 2.0, 200)
-        cands = None if rk is None else rk.assign(
-            label=lambda f: [f"{short_uuid(u)} · {s} · {int(p)} plays last 30 d (usually {b:.1f}) · {lang}"
-                             for u, s, p, b, lang in zip(f["player_uuid"], f["segment"], f["plays_last_30d"],
-                                                         f["avg_monthly_plays_baseline"], f["preferred_lang"])])
-    else:
-        og = fetch("organisers", 300)
-        cands = None if og is None else og.assign(
-            label=lambda f: [f"{short_uuid(u)} · {t} · {f2} · {lang}" for u, t, f2, lang in zip(
-                f["player_uuid"], f["skill_tier"],
-                [f"{d.DAY_NAMES[int(x) - 1][:3]} {int(h):02d}:00" if pd.notna(x) else "no usual day"
-                 for x, h in zip(f["preferred_day_of_week"], f["preferred_hour"])], f["preferred_lang"])])
-    if cands is not None and cands.empty:
-        st.info("No player matches this trigger right now.")
-    elif cands is not None:
-        cands = cands.reset_index(drop=True)
-        who = st.selectbox(f"Player ({len(cands)} candidates)", range(len(cands)),
-                           format_func=lambda i: cands.at[i, "label"], key=f"concierge_player_{trigger}")
-        uuid_ = cands.at[who, "player_uuid"]
-        try:
-            draft = load(backend, backend.name, "concierge", uuid_, trigger)
-        except Exception as e:  # noqa: BLE001
-            st.error(f"Could not draft the message: {e}")
-            draft = None
-        if draft is None:
-            st.warning("Player not found in the gold features.")
-        elif not draft["eligible"]:
-            st.info(f"Not eligible: {draft['note']}.")
-        else:
-            with st.form(f"concierge_form_{trigger}_{uuid_}"):
-                msg = st.text_area(f"Message ({draft['language'].upper()}) · edit before approving if needed",
-                                   draft["message"], height=110)
-                if st.form_submit_button("📨 Approve & log (demo: not sent)"):
-                    try:
-                        ops.send_concierge(draft, msg, actor)
-                        st.session_state["players_flash"] = (
-                            f"Logged a {at.TRIGGER_LABELS[trigger].lower()} message for {short_uuid(uuid_)}.")
-                        st.rerun()
-                    except DecisionError as e:
-                        st.error(str(e))
-                    except Exception as e:  # noqa: BLE001
-                        st.error(f"Cannot write to Lakebase: {e}")
-
-    st.subheader("Doubles matchmaking · open a lobby")
-    st.caption(f"Partners come from the UC function `find_doubles_partners`: same level, active in the last 30 days, "
-               f"usual start hour within {at.PARTNER_HOUR_WINDOW} h. Staff pick an open court (under-filled starts first) "
-               f"and open the lobby: it is saved in Lakebase with {at.LOBBY_SPOTS} spots open, and one invitation per "
-               "person, quoting the court's live price, is logged (not sent in this demo).")
-    org = fetch("organisers", 300)
-    if org is not None and not org.empty:
-        org = org.reset_index(drop=True)
-        oi = st.selectbox(
-            "Organiser (most active players first)", range(len(org)), key="doubles_organiser",
-            format_func=lambda i: (lambda r: f"{short_uuid(r['player_uuid'])} · {r['skill_tier']} · "
-                                             f"{r['plays_last_30d']} plays last 30 d · {r['preferred_lang']}")(org.iloc[i]))
-        o = org.iloc[oi]
-        partners = fetch("doubles_partners", o["player_uuid"])
-        if partners is not None and partners.empty:
-            st.info("No active partner at this level and time.")
-        elif partners is not None:
-            st.dataframe(
-                partners, hide_index=True, use_container_width=True,
-                column_config={
-                    "partner_uuid": st.column_config.TextColumn("Partner (pseudonymised)", width="medium"),
-                    "skill_tier": "Level", "preferred_day_of_week": "Usual day (1 = Mon)",
-                    "preferred_hour": "Usual hour", "plays_last_30d": "Plays last 30 d",
-                    "played_together": st.column_config.CheckboxColumn("Played together"),
-                    "match_score": "Score", "preferred_lang": "Lang",
-                },
+    sub_watch, sub_concierge, sub_lobby = st.tabs(
+        ["⚠️ At-risk & expiring passes", "✉️ Concierge messages", "🏸 Doubles lobby"])
+    with sub_watch:
+        c1, c2 = st.columns(2)
+        with c1:
+            ui.section("At-risk regulars", "Risque de départ: usual players whose visits have dropped")
+            min_baseline = st.number_input(
+                "Regular = usual plays per 30 days ≥", 2.0, 20.0, 2.0, step=0.5, key="min_baseline",
+                help="Average over days 31-120 before the snapshot; flagged when the last 30 days fell to ≤ 35% of it.",
             )
-            minutes = st.radio("Game length", at.GAME_MINUTES, index=at.GAME_MINUTES.index(at.DEFAULT_GAME_MINUTES),
-                               format_func=lambda m: at.duration_label(m, True), horizontal=True, key="lobby_minutes")
-            try:
-                courts_ahead = ops.court_slots_between(AS_OF, AS_OF + timedelta(days=8))
-            except Exception as e:  # noqa: BLE001
-                st.error(f"Cannot reach Lakebase: {e}")
-                courts_ahead = None
-            if courts_ahead is not None:
-                days = sorted({date.fromisoformat(k[:10]) for k in courts_ahead["slot_key"]})
-                feats = [f for f in (fetch("slot_features", x) for x in days) if f is not None and not f.empty]
-                feats = underfilled_slots(pd.concat(feats, ignore_index=True)) if feats else pd.DataFrame()
-                options = at.lobby_slot_options(courts_ahead, feats, o["preferred_day_of_week"],
-                                                int(o["preferred_hour"]), minutes)
-                if options.empty:
-                    st.info(f"No court open for {at.duration_label(minutes, False)} in the next 7 days within "
-                            f"{at.PARTNER_HOUR_WINDOW} h of the organiser's usual hour.")
-            if courts_ahead is not None and not options.empty:
-                st.markdown(f"**Game time and court** · courts open for the whole {at.duration_label(minutes, False)}, "
-                            f"starting within {at.PARTNER_HOUR_WINDOW} h of the organiser's usual hour "
-                            f"({int(o['preferred_hour']):02d}:00) · under-filled starts first")
+            risk = fetch("at_risk_players", float(min_baseline), 200)
+            if risk is not None:
+                st.metric("Players flagged", len(risk))
                 st.dataframe(
-                    options.assign(price=[at.price_status(r.best_price_chf, r.tariff_chf, r.ai_price_chf)
-                                          for r in options.itertuples()],
-                                   booked_share=options["booked_share"].astype(float) * 100,
-                                   hist_fill_rate_4w=options["hist_fill_rate_4w"].astype(float) * 100)[[
-                        "start", "end", "tier", "underfilled", "usual_day", "open_courts", "discounted_courts",
-                        "best_price_chf", "tariff_chf", "price", "booked_share", "hist_fill_rate_4w"]],
-                    hide_index=True, use_container_width=True, height=250,
+                    risk.assign(play_change_pct=pd.to_numeric(risk["play_change_pct"], errors="coerce") * 100),
+                    hide_index=True, use_container_width=True, height=420,
                     column_config={
-                        "start": st.column_config.DatetimeColumn("Start", format="ddd DD.MM HH:mm"),
-                        "end": st.column_config.DatetimeColumn("End", format="HH:mm"), "tier": "Tier at start",
-                        "underfilled": st.column_config.CheckboxColumn("Under-filled"),
-                        "usual_day": st.column_config.CheckboxColumn("Organiser's usual day"),
-                        "open_courts": "Courts open", "discounted_courts": "With approved discount",
-                        "best_price_chf": st.column_config.NumberColumn("Cheapest game", format="CHF %.2f"),
-                        "tariff_chf": st.column_config.NumberColumn("At tariff", format="CHF %.2f"),
-                        "price": "Price status",
-                        "booked_share": st.column_config.NumberColumn("Booked now", format="%.0f%%"),
-                        "hist_fill_rate_4w": st.column_config.NumberColumn("Usual fill", format="%.0f%%"),
+                        "player_uuid": st.column_config.TextColumn("Player (pseudonymised)", width="medium"),
+                        "segment": "Segment", "skill_tier": "Level", "preferred_lang": "Lang",
+                        "play_change_pct": st.column_config.NumberColumn("Change", format="%.0f%%"),
+                        "avg_monthly_plays_baseline": st.column_config.NumberColumn("Usual / 30 d", format="%.1f"),
+                        "plays_prev_30d": "Prev 30 d",
+                        "plays_last_30d": "Last 30 d",
+                        "days_since_last_play": "Days since last play",
                     },
                 )
-                si = st.selectbox(
-                    "Start time", range(len(options)), key=f"lobby_slot_{o['player_uuid']}_{minutes}",
-                    format_func=lambda i: (lambda r: f"{r['start']:%a %d %b %H:%M}–{r['end']:%H:%M} · {r['tier']} · "
-                                                     f"{r['open_courts']} courts open · from CHF "
-                                                     f"{at.chf_amount(r['best_price_chf'])}"
-                                                     + (" · under-filled" if r["underfilled"] else ""))(options.iloc[i]))
-                opt = options.iloc[si]
-                start = opt["start"].to_pydatetime()
-                games = at.court_games(at.court_index(courts_ahead), start, minutes).set_index("court_id")
-                cid = st.selectbox(
-                    "Court (cheapest game first)", games.index.tolist(), key=f"lobby_court_{opt['slot_key']}_{minutes}",
-                    format_func=lambda c: (lambda g: f"{c} · {g['hall_zone']} · CHF {at.chf_amount(g['price_chf'])} · "
-                                                     + at.price_status(g["price_chf"], g["tariff_chf"],
-                                                                       g["ai_price_chf"]))(games.loc[c]))
-                game = games.loc[cid]
-                if game["to_approve"]:
-                    st.info(f"The AI price for this game on {cid} is CHF {at.chf_amount(game['ai_price_chf'])} "
-                            f"(now CHF {at.chf_amount(game['price_chf'])}). Approve it to offer the discount in the "
-                            f"invitations: {len(game['to_approve'])} hour block(s), each logged like in the Slots tab.")
-                    if st.button(f"✅ Approve AI price for {cid}", key="lobby_approve_btn"):
+        with c2:
+            ui.section("Pass Chrono expiring ≤ 14 days", "Unused hours that are about to be lost")
+            chrono = fetch("expiring_chrono", 14)
+            if chrono is not None:
+                with_hours = chrono[chrono["pass_hours_remaining"].fillna(0) > 0]
+                st.metric("Passes with unused hours", len(with_hours), f"{int(with_hours['pass_hours_remaining'].sum())} h left")
+                st.dataframe(
+                    chrono, hide_index=True, use_container_width=True, height=420,
+                    column_config={
+                        "player_uuid": st.column_config.TextColumn("Player (pseudonymised)", width="medium"),
+                        "segment": "Segment", "preferred_lang": "Lang", "pass_product": "Pass",
+                        "pass_hours_remaining": "Hours left",
+                        "pass_expires_at": st.column_config.DatetimeColumn("Expires", format="DD.MM.YYYY"),
+                        "days_to_pass_expiry": "Days to expiry",
+                    },
+                )
+
+    with sub_concierge:
+        ui.section("Draft a message, staff approve")
+        st.caption("Drafts come from the UC function `trigger_player_concierge` in the player's language. Approving "
+                   "logs the message in Lakebase; nothing is sent to the player in this demo.")
+        trigger = st.radio("Trigger", at.TRIGGERS, format_func=at.TRIGGER_LABELS.get, horizontal=True,
+                           key="concierge_trigger")
+        if trigger == at.WAITLIST_BACKFILL:
+            wl = fetch("open_waitlist", AS_OF, d.FUTURE_DAYS)
+            cands = None if wl is None else wl.drop_duplicates("player_uuid").assign(
+                label=lambda f: [f"{short_uuid(u)} · waiting for {pd.Timestamp(t):%a %d %b %H:%M} · party of {n} · {lang}"
+                                 for u, t, n, lang in zip(f["player_uuid"], f["window_start_ts"], f["party_size"],
+                                                          f["preferred_lang"])])
+        elif trigger == at.PASS_EXPIRY:
+            ch = fetch("expiring_chrono", at.PASS_REMINDER_DAYS)
+            cands = None if ch is None else ch[ch["pass_hours_remaining"].fillna(0) > 0].assign(
+                label=lambda f: [f"{short_uuid(u)} · {int(h)} h left · expires in {int(n)} days · {lang}"
+                                 for u, h, n, lang in zip(f["player_uuid"], f["pass_hours_remaining"],
+                                                          f["days_to_pass_expiry"], f["preferred_lang"])])
+        elif trigger == at.RETENTION_VOUCHER:
+            rk = fetch("at_risk_players", 2.0, 200)
+            cands = None if rk is None else rk.assign(
+                label=lambda f: [f"{short_uuid(u)} · {s} · {int(p)} plays last 30 d (usually {b:.1f}) · {lang}"
+                                 for u, s, p, b, lang in zip(f["player_uuid"], f["segment"], f["plays_last_30d"],
+                                                             f["avg_monthly_plays_baseline"], f["preferred_lang"])])
+        else:
+            og = fetch("organisers", 300)
+            cands = None if og is None else og.assign(
+                label=lambda f: [f"{short_uuid(u)} · {t} · {f2} · {lang}" for u, t, f2, lang in zip(
+                    f["player_uuid"], f["skill_tier"],
+                    [f"{d.DAY_NAMES[int(x) - 1][:3]} {int(h):02d}:00" if pd.notna(x) else "no usual day"
+                     for x, h in zip(f["preferred_day_of_week"], f["preferred_hour"])], f["preferred_lang"])])
+        if cands is not None and cands.empty:
+            st.info("No player matches this trigger right now.")
+        elif cands is not None:
+            cands = cands.reset_index(drop=True)
+            who = st.selectbox(f"Player ({len(cands)} candidates)", range(len(cands)),
+                               format_func=lambda i: cands.at[i, "label"], key=f"concierge_player_{trigger}")
+            uuid_ = cands.at[who, "player_uuid"]
+            try:
+                draft = load(backend, backend.name, "concierge", uuid_, trigger)
+            except Exception as e:  # noqa: BLE001
+                st.error(f"Could not draft the message: {e}")
+                draft = None
+            if draft is None:
+                st.warning("Player not found in the gold features.")
+            elif not draft["eligible"]:
+                st.info(f"Not eligible: {draft['note']}.")
+            else:
+                with st.form(f"concierge_form_{trigger}_{uuid_}"):
+                    msg = st.text_area(f"Message ({draft['language'].upper()}) · edit before approving if needed",
+                                       draft["message"], height=110)
+                    if st.form_submit_button("📨 Approve & log (demo: not sent)", type="primary"):
                         try:
-                            for sid in game["to_approve"]:
-                                ops.approve(sid, actor)
+                            ops.send_concierge(draft, msg, actor)
                             st.session_state["players_flash"] = (
-                                f"Approved the AI price on {cid} for {start:%a %d %b %H:%M}–{opt['end']:%H:%M}.")
+                                f"Logged a {at.TRIGGER_LABELS[trigger].lower()} message for {short_uuid(uuid_)}.")
                             st.rerun()
                         except DecisionError as e:
                             st.error(str(e))
-                invited = st.multiselect(f"Invite (up to {at.LOBBY_SPOTS})", partners["partner_uuid"].tolist(),
-                                         default=partners["partner_uuid"].head(at.LOBBY_SPOTS).tolist(),
-                                         max_selections=at.LOBBY_SPOTS, format_func=short_uuid,
-                                         key=f"lobby_invited_{o['player_uuid']}")
-                if invited:
-                    drafts = at.lobby_invitations(o.to_dict(), partners, invited, start, minutes, cid,
-                                                  game["price_chf"], game["tariff_chf"])
-                    st.caption("Invitations · one per person in their language · edit a message before confirming "
-                               "if needed")
-                    edited = st.data_editor(
-                        drafts.assign(player_uuid=drafts["player_uuid"].map(short_uuid)), hide_index=True,
-                        use_container_width=True, disabled=["player_uuid", "role", "language"],
-                        key=f"lobby_drafts_{o['player_uuid']}_{opt['slot_key']}_{minutes}_{cid}_"
-                            f"{game['price_chf']:.2f}_{'_'.join(invited)}",
-                        column_config={"player_uuid": "Player", "role": "Role", "language": "Lang",
-                                       "message": st.column_config.TextColumn("Message", width="large")})
-                    invitations = drafts.assign(message=edited["message"].tolist()).to_dict("records")
-                if st.button(f"🏸 Create lobby & log {len(invited) + 1 if invited else 0} invitations "
-                             "(demo: not sent)", key="lobby_btn", disabled=not invited):
-                    try:
-                        r = ops.create_lobby(
-                            o["player_uuid"], o["skill_tier"],
-                            {"court_id": cid, "slot_key": opt["slot_key"], "minutes": minutes,
-                             "price_chf": game["price_chf"], "tariff_chf": game["tariff_chf"]},
-                            invited, invitations, actor)
-                        st.session_state["players_flash"] = (
-                            f"Lobby {r['lobby_id'][:8]} opened for {start:%a %d %b %H:%M}–{opt['end']:%H:%M} on {cid} "
-                            f"at CHF {at.chf_amount(game['price_chf'])}; invitations logged for the organiser and "
-                            f"{len(invited)} partner{'s' if len(invited) > 1 else ''}.")
-                        st.rerun()
-                    except DecisionError as e:
-                        st.error(str(e))
-                    except Exception as e:  # noqa: BLE001
-                        st.error(f"Cannot write to Lakebase: {e}")
-    try:
-        lobbies = ops.lobbies()
-    except Exception as e:  # noqa: BLE001
-        st.error(f"Cannot read the lobbies: {e}")
-        lobbies = None
-    if lobbies is not None and not lobbies.empty:
-        st.caption("Open lobbies (latest first) · every action is also in the Action log on the Slots tab")
-        st.dataframe(lobbies.assign(player_uuids=lobbies["player_uuids"].map(lambda u: ", ".join(map(short_uuid, u)))),
-                     hide_index=True, use_container_width=True,
-                     column_config={"slot_start": st.column_config.DatetimeColumn("Game", format="ddd DD.MM HH:mm"),
-                                    "duration_minutes": "Minutes", "court_id": "Court",
-                                    "created_at": st.column_config.DatetimeColumn("Created", format="DD.MM HH:mm"),
-                                    "player_uuids": "Players in", "spots_open": "Spots open"})
+                        except Exception as e:  # noqa: BLE001
+                            st.error(f"Cannot write to Lakebase: {e}")
+
+    with sub_lobby:
+        ui.section("Open a doubles lobby")
+        st.caption(f"Partners come from the UC function `find_doubles_partners`: same level, active in the last 30 days, "
+                   f"usual start hour within {at.PARTNER_HOUR_WINDOW} h. Staff pick an open court (under-filled starts first) "
+                   f"and open the lobby: it is saved in Lakebase with {at.LOBBY_SPOTS} spots open, and one invitation per "
+                   "person, quoting the court's live price, is logged (not sent in this demo).")
+        org = fetch("organisers", 300)
+        if org is not None and not org.empty:
+            org = org.reset_index(drop=True)
+            oi = st.selectbox(
+                "Organiser (most active players first)", range(len(org)), key="doubles_organiser",
+                format_func=lambda i: (lambda r: f"{short_uuid(r['player_uuid'])} · {r['skill_tier']} · "
+                                                 f"{r['plays_last_30d']} plays last 30 d · {r['preferred_lang']}")(org.iloc[i]))
+            o = org.iloc[oi]
+            partners = fetch("doubles_partners", o["player_uuid"])
+            if partners is not None and partners.empty:
+                st.info("No active partner at this level and time.")
+            elif partners is not None:
+                st.dataframe(
+                    partners, hide_index=True, use_container_width=True,
+                    column_config={
+                        "partner_uuid": st.column_config.TextColumn("Partner (pseudonymised)", width="medium"),
+                        "skill_tier": "Level", "preferred_day_of_week": "Usual day (1 = Mon)",
+                        "preferred_hour": "Usual hour", "plays_last_30d": "Plays last 30 d",
+                        "played_together": st.column_config.CheckboxColumn("Played together"),
+                        "match_score": "Score", "preferred_lang": "Lang",
+                    },
+                )
+                minutes = st.radio("Game length", at.GAME_MINUTES, index=at.GAME_MINUTES.index(at.DEFAULT_GAME_MINUTES),
+                                   format_func=lambda m: at.duration_label(m, True), horizontal=True, key="lobby_minutes")
+                try:
+                    courts_ahead = ops.court_slots_between(AS_OF, AS_OF + timedelta(days=8))
+                except Exception as e:  # noqa: BLE001
+                    st.error(f"Cannot reach Lakebase: {e}")
+                    courts_ahead = None
+                if courts_ahead is not None:
+                    days = sorted({date.fromisoformat(k[:10]) for k in courts_ahead["slot_key"]})
+                    feats = [f for f in (fetch("slot_features", x) for x in days) if f is not None and not f.empty]
+                    feats = underfilled_slots(pd.concat(feats, ignore_index=True)) if feats else pd.DataFrame()
+                    options = at.lobby_slot_options(courts_ahead, feats, o["preferred_day_of_week"],
+                                                    int(o["preferred_hour"]), minutes)
+                    if options.empty:
+                        st.info(f"No court open for {at.duration_label(minutes, False)} in the next 7 days within "
+                                f"{at.PARTNER_HOUR_WINDOW} h of the organiser's usual hour.")
+                if courts_ahead is not None and not options.empty:
+                    st.markdown(f"**Game time and court** · courts open for the whole {at.duration_label(minutes, False)}, "
+                                f"starting within {at.PARTNER_HOUR_WINDOW} h of the organiser's usual hour "
+                                f"({int(o['preferred_hour']):02d}:00) · under-filled starts first")
+                    st.dataframe(
+                        options.assign(price=[at.price_status(r.best_price_chf, r.tariff_chf, r.ai_price_chf)
+                                              for r in options.itertuples()],
+                                       booked_share=options["booked_share"].astype(float) * 100,
+                                       hist_fill_rate_4w=options["hist_fill_rate_4w"].astype(float) * 100)[[
+                            "start", "end", "tier", "underfilled", "usual_day", "open_courts", "discounted_courts",
+                            "best_price_chf", "tariff_chf", "price", "booked_share", "hist_fill_rate_4w"]],
+                        hide_index=True, use_container_width=True, height=250,
+                        column_config={
+                            "start": st.column_config.DatetimeColumn("Start", format="ddd DD.MM HH:mm"),
+                            "end": st.column_config.DatetimeColumn("End", format="HH:mm"), "tier": "Tier at start",
+                            "underfilled": st.column_config.CheckboxColumn("Under-filled"),
+                            "usual_day": st.column_config.CheckboxColumn("Organiser's usual day"),
+                            "open_courts": "Courts open", "discounted_courts": "With approved discount",
+                            "best_price_chf": st.column_config.NumberColumn("Cheapest game", format="CHF %.2f"),
+                            "tariff_chf": st.column_config.NumberColumn("At tariff", format="CHF %.2f"),
+                            "price": "Price status",
+                            "booked_share": st.column_config.NumberColumn("Booked now", format="%.0f%%"),
+                            "hist_fill_rate_4w": st.column_config.NumberColumn("Usual fill", format="%.0f%%"),
+                        },
+                    )
+                    si = st.selectbox(
+                        "Start time", range(len(options)), key=f"lobby_slot_{o['player_uuid']}_{minutes}",
+                        format_func=lambda i: (lambda r: f"{r['start']:%a %d %b %H:%M}–{r['end']:%H:%M} · {r['tier']} · "
+                                                         f"{r['open_courts']} courts open · from CHF "
+                                                         f"{at.chf_amount(r['best_price_chf'])}"
+                                                         + (" · under-filled" if r["underfilled"] else ""))(options.iloc[i]))
+                    opt = options.iloc[si]
+                    start = opt["start"].to_pydatetime()
+                    games = at.court_games(at.court_index(courts_ahead), start, minutes).set_index("court_id")
+                    cid = st.selectbox(
+                        "Court (cheapest game first)", games.index.tolist(), key=f"lobby_court_{opt['slot_key']}_{minutes}",
+                        format_func=lambda c: (lambda g: f"{c} · {g['hall_zone']} · CHF {at.chf_amount(g['price_chf'])} · "
+                                                         + at.price_status(g["price_chf"], g["tariff_chf"],
+                                                                           g["ai_price_chf"]))(games.loc[c]))
+                    game = games.loc[cid]
+                    if game["to_approve"]:
+                        st.info(f"The AI price for this game on {cid} is CHF {at.chf_amount(game['ai_price_chf'])} "
+                                f"(now CHF {at.chf_amount(game['price_chf'])}). Approve it to offer the discount in the "
+                                f"invitations: {len(game['to_approve'])} hour block(s), each logged like in the Slots tab.")
+                        if st.button(f"✅ Approve AI price for {cid}", key="lobby_approve_btn"):
+                            try:
+                                for sid in game["to_approve"]:
+                                    ops.approve(sid, actor)
+                                st.session_state["players_flash"] = (
+                                    f"Approved the AI price on {cid} for {start:%a %d %b %H:%M}–{opt['end']:%H:%M}.")
+                                st.rerun()
+                            except DecisionError as e:
+                                st.error(str(e))
+                    invited = st.multiselect(f"Invite (up to {at.LOBBY_SPOTS})", partners["partner_uuid"].tolist(),
+                                             default=partners["partner_uuid"].head(at.LOBBY_SPOTS).tolist(),
+                                             max_selections=at.LOBBY_SPOTS, format_func=short_uuid,
+                                             key=f"lobby_invited_{o['player_uuid']}")
+                    if invited:
+                        drafts = at.lobby_invitations(o.to_dict(), partners, invited, start, minutes, cid,
+                                                      game["price_chf"], game["tariff_chf"])
+                        st.caption("Invitations · one per person in their language · edit a message before confirming "
+                                   "if needed")
+                        edited = st.data_editor(
+                            drafts.assign(player_uuid=drafts["player_uuid"].map(short_uuid)), hide_index=True,
+                            use_container_width=True, disabled=["player_uuid", "role", "language"],
+                            key=f"lobby_drafts_{o['player_uuid']}_{opt['slot_key']}_{minutes}_{cid}_"
+                                f"{game['price_chf']:.2f}_{'_'.join(invited)}",
+                            column_config={"player_uuid": "Player", "role": "Role", "language": "Lang",
+                                           "message": st.column_config.TextColumn("Message", width="large")})
+                        invitations = drafts.assign(message=edited["message"].tolist()).to_dict("records")
+                    if st.button(f"🏸 Create lobby & log {len(invited) + 1 if invited else 0} invitations "
+                                 "(demo: not sent)", key="lobby_btn", disabled=not invited, type="primary"):
+                        try:
+                            r = ops.create_lobby(
+                                o["player_uuid"], o["skill_tier"],
+                                {"court_id": cid, "slot_key": opt["slot_key"], "minutes": minutes,
+                                 "price_chf": game["price_chf"], "tariff_chf": game["tariff_chf"]},
+                                invited, invitations, actor)
+                            st.session_state["players_flash"] = (
+                                f"Lobby {r['lobby_id'][:8]} opened for {start:%a %d %b %H:%M}–{opt['end']:%H:%M} on {cid} "
+                                f"at CHF {at.chf_amount(game['price_chf'])}; invitations logged for the organiser and "
+                                f"{len(invited)} partner{'s' if len(invited) > 1 else ''}.")
+                            st.rerun()
+                        except DecisionError as e:
+                            st.error(str(e))
+                        except Exception as e:  # noqa: BLE001
+                            st.error(f"Cannot write to Lakebase: {e}")
+        try:
+            lobbies = ops.lobbies()
+        except Exception as e:  # noqa: BLE001
+            st.error(f"Cannot read the lobbies: {e}")
+            lobbies = None
+        if lobbies is not None and not lobbies.empty:
+            st.caption("Open lobbies (latest first) · every action is also in the Action log on the Slots tab")
+            st.dataframe(lobbies.assign(player_uuids=lobbies["player_uuids"].map(lambda u: ", ".join(map(short_uuid, u)))),
+                         hide_index=True, use_container_width=True,
+                         column_config={"slot_start": st.column_config.DatetimeColumn("Game", format="ddd DD.MM HH:mm"),
+                                        "duration_minutes": "Minutes", "court_id": "Court",
+                                        "created_at": st.column_config.DatetimeColumn("Created", format="DD.MM HH:mm"),
+                                        "player_uuids": "Players in", "spots_open": "Spots open"})
+
 
 # ---------------------------------------------------------------- sponsors
 with tab_sponsors:
-    st.subheader("Sponsors (partenaires) · commercial view")
-    st.caption("All sponsorship contracts, delivery against what was promised, renewals and unsold inventory. "
-               "Sponsors see only their own contract in the Sponsor Portal (Unity Catalog row filter).")
     how_to_read(guide.SPONSORS)
+    ui.section("Sponsors (partenaires) · commercial view",
+               "All contracts, delivery against what was promised, renewals and unsold inventory. Sponsors see only "
+               "their own contract in the Sponsor Portal (Unity Catalog row filter).")
     contracts = fetch("sponsor_contracts")
     delivery = fetch("sponsor_delivery")
     engagement = fetch("sponsor_engagement")
@@ -826,15 +853,17 @@ with tab_sponsors:
             ratio = pd.to_numeric(g["cum_impressions_delivered"]) / pd.to_numeric(g["cum_impressions_promised"])
             fig.add_scatter(x=pd.to_datetime(g["month"]), y=ratio, mode="lines+markers",
                             name=name.iloc[0] if len(name) else cid)
-        fig.add_hline(y=1.0, line_dash="dot", annotation_text="promised")
-        fig.add_hline(y=sr.BEHIND_PACE, line_dash="dash", line_color="red", annotation_text="behind")
-        fig.update_layout(height=320, margin=dict(t=30, b=10), title="Cumulative delivery vs promise",
-                          yaxis_tickformat=".0%", legend=dict(orientation="h"))
-        st.plotly_chart(fig, use_container_width=True)
+        fig.add_hline(y=1.0, line_dash="dot", line_color=ui.NAVY, annotation_text="promised")
+        fig.add_hline(y=sr.BEHIND_PACE, line_dash="dash", line_color=ui.ORANGE, annotation_text="behind")
+        fig.update_layout(height=320, margin=dict(l=10, r=10, t=60, b=10), title="Cumulative delivery vs promise",
+                          yaxis_tickformat=".0%",
+                          legend=dict(orientation="h", y=1.02, yanchor="bottom", x=1, xanchor="right"))
+        with st.container(border=True):
+            st.plotly_chart(fig, use_container_width=True)
 
-        c1, c2 = st.columns(2)
+        c1, c2 = st.columns(2, gap="medium")
         with c1:
-            st.markdown(f"**Renewals due within {sr.RENEWAL_WINDOW_DAYS} days**")
+            ui.section(f"Renewals due within {sr.RENEWAL_WINDOW_DAYS} days")
             if due.empty:
                 st.caption("None.")
             for r in due.sort_values("days_to_end").itertuples(index=False):
@@ -843,7 +872,7 @@ with tab_sponsors:
                 st.markdown(f"- **{r.sponsor_name}** · {r.package_label} ({r.asset}) · ends {r.end_date:%d.%m.%Y} "
                             f"({r.days_to_end} days) · pacing {r.pace:.0%} → {note}")
         with c2:
-            st.markdown("**Unsold inventory** (list prices)")
+            ui.section("Unsold inventory", "At list prices")
             free = sr.unsold(contracts)
             st.dataframe(free, hide_index=True, use_container_width=True,
                          column_config={"package": "Package", "asset": "Asset",
@@ -851,7 +880,7 @@ with tab_sponsors:
                                                                                               format="%.0f")})
             st.caption(f"Up to {chf(free['list_price_chf_month'].sum())} per month at list price.")
 
-        st.markdown("**Engagement to date**")
+        ui.section("Engagement to date", "QR-code scans, promo codes, league matches and event days")
         e = engagement.assign(n=pd.to_numeric(engagement["activations"]),
                               people=pd.to_numeric(engagement["participants"]),
                               amount=pd.to_numeric(engagement["amount_chf"]))
@@ -871,9 +900,9 @@ with tab_sponsors:
 
 # ---------------------------------------------------------------- genie
 with tab_genie:
-    st.subheader("Ask Genie (demandez à Genie)")
-    st.caption(f"Natural-language questions in French or English on the gold tables · space “{SETTINGS.genie_space_title}”")
     how_to_read(guide.GENIE)
+    ui.section("Ask Genie (demandez à Genie)",
+               f"Questions in French or English on the gold tables · space “{SETTINGS.genie_space_title}”")
     if backend.name != "live":
         st.info(
             "Genie needs a live Databricks connection. Deploy the app (or set Databricks auth and "

@@ -40,6 +40,11 @@ def test_both_apps_ship_the_same_sponsor_rules():
     assert (SPONSOR_DIR / "sponsor_rules.py").read_text() == (STAFF_DIR / "sponsor_rules.py").read_text()
 
 
+def test_both_apps_ship_the_same_look():
+    for name in ("ui.py", ".streamlit/config.toml"):
+        assert (SPONSOR_DIR / name).read_text() == (STAFF_DIR / name).read_text(), name
+
+
 def test_rules_copy_matches_src():
     for name in ("PACKAGES", "PACKAGE_LABEL", "ASSETS", "CONTACT_LABEL", "IMPRESSION_COMPONENTS",
                  "LIST_PRICE_CHF_MONTH", "TERM_DISCOUNT", "RENEWAL_WINDOW_DAYS", "ALL_SPONSORS", "ACTIVATION_TYPES",

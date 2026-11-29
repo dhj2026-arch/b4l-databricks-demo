@@ -1,0 +1,165 @@
+{
+  "job_id": 293940581107502,
+  "run_id": 25222578340324,
+  "run_page_url": "https://<workspace-host>/?o=<workspace-id>#job/293940581107502/run/25222578340324",
+  "creator_user_name": "<user@example.com>",
+  "state": {
+    "life_cycle_state": "TERMINATED",
+    "result_state": "SUCCESS",
+    "state_message": "",
+    "user_cancelled_or_timedout": false
+  },
+  "start_time": "2026-11-29T18:57:13+00:00",
+  "end_time": "2026-11-29T19:06:45+00:00",
+  "run_duration_s": 572.007,
+  "job_parameters": [
+    {
+      "default": "serverless_stable_yqq46w_catalog",
+      "name": "catalog"
+    },
+    {
+      "default": "b4l",
+      "name": "schema_prefix"
+    },
+    {
+      "default": "20261123",
+      "name": "seed"
+    },
+    {
+      "default": "<warehouse-id>",
+      "name": "warehouse_id"
+    },
+    {
+      "default": "b4l",
+      "name": "secret_scope"
+    },
+    {
+      "default": "2026-11-23",
+      "name": "as_of_date"
+    },
+    {
+      "default": "3000",
+      "name": "n_players"
+    },
+    {
+      "default": "b4l-staff-ops",
+      "name": "staff_app_name"
+    },
+    {
+      "default": "b4l-sponsor-portal",
+      "name": "sponsor_app_name"
+    },
+    {
+      "default": "b4l-ops",
+      "name": "lakebase_project"
+    }
+  ],
+  "tasks": [
+    {
+      "task_key": "generate_synthetic_data",
+      "run_id": 839360846254861,
+      "result_state": "SUCCESS",
+      "depends_on": [],
+      "type": "notebook_task",
+      "start_time": "2026-11-29T18:57:13+00:00",
+      "end_time": "2026-11-29T18:58:12+00:00",
+      "duration_s": 59.063
+    },
+    {
+      "task_key": "lakeflow_etl",
+      "run_id": 626306294963124,
+      "result_state": "SUCCESS",
+      "depends_on": [
+        "generate_synthetic_data"
+      ],
+      "type": "pipeline_task",
+      "start_time": "2026-11-29T18:58:12+00:00",
+      "end_time": "2026-11-29T19:00:55+00:00",
+      "duration_s": 163.08
+    },
+    {
+      "task_key": "setup_genie",
+      "run_id": 723344170476656,
+      "result_state": "SUCCESS",
+      "depends_on": [
+        "lakeflow_etl"
+      ],
+      "type": "notebook_task",
+      "start_time": "2026-11-29T19:00:56+00:00",
+      "end_time": "2026-11-29T19:01:12+00:00",
+      "duration_s": 16.367
+    },
+    {
+      "task_key": "train_models",
+      "run_id": 248995746905607,
+      "result_state": "SUCCESS",
+      "depends_on": [
+        "lakeflow_etl"
+      ],
+      "type": "notebook_task",
+      "start_time": "2026-11-29T19:00:56+00:00",
+      "end_time": "2026-11-29T19:02:35+00:00",
+      "duration_s": 99.431
+    },
+    {
+      "task_key": "setup_sponsors",
+      "run_id": 459591107625741,
+      "result_state": "SUCCESS",
+      "depends_on": [
+        "setup_genie"
+      ],
+      "type": "notebook_task",
+      "start_time": "2026-11-29T19:01:12+00:00",
+      "end_time": "2026-11-29T19:02:12+00:00",
+      "duration_s": 59.488
+    },
+    {
+      "task_key": "setup_tools",
+      "run_id": 493799254365970,
+      "result_state": "SUCCESS",
+      "depends_on": [
+        "setup_genie"
+      ],
+      "type": "notebook_task",
+      "start_time": "2026-11-29T19:01:12+00:00",
+      "end_time": "2026-11-29T19:02:58+00:00",
+      "duration_s": 105.318
+    },
+    {
+      "task_key": "batch_score",
+      "run_id": 999350068291245,
+      "result_state": "SUCCESS",
+      "depends_on": [
+        "train_models"
+      ],
+      "type": "notebook_task",
+      "start_time": "2026-11-29T19:02:35+00:00",
+      "end_time": "2026-11-29T19:03:22+00:00",
+      "duration_s": 46.512
+    },
+    {
+      "task_key": "backtest",
+      "run_id": 209284892885942,
+      "result_state": "SUCCESS",
+      "depends_on": [
+        "batch_score"
+      ],
+      "type": "notebook_task",
+      "start_time": "2026-11-29T19:03:22+00:00",
+      "end_time": "2026-11-29T19:06:44+00:00",
+      "duration_s": 202.148
+    },
+    {
+      "task_key": "setup_lakebase",
+      "run_id": 856548124485665,
+      "result_state": "SUCCESS",
+      "depends_on": [
+        "batch_score"
+      ],
+      "type": "notebook_task",
+      "start_time": "2026-11-29T19:03:22+00:00",
+      "end_time": "2026-11-29T19:04:22+00:00",
+      "duration_s": 59.813
+    }
+  ]
+}

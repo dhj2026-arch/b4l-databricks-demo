@@ -1,0 +1,462 @@
+{
+  "bronze_table_types": {
+    "booking_events": "STREAMING_TABLE",
+    "booking_participants": "STREAMING_TABLE",
+    "bookings": "STREAMING_TABLE",
+    "calendar": "STREAMING_TABLE",
+    "check_ins": "STREAMING_TABLE",
+    "corporate_accounts": "STREAMING_TABLE",
+    "court_blocks": "STREAMING_TABLE",
+    "courts": "STREAMING_TABLE",
+    "data_quality_report": "MANAGED",
+    "demo_moments": "MANAGED",
+    "pass_transactions": "STREAMING_TABLE",
+    "pass_wallets": "STREAMING_TABLE",
+    "players": "STREAMING_TABLE",
+    "run_info": "MANAGED",
+    "sponsor_activations": "STREAMING_TABLE",
+    "sponsor_contracts": "STREAMING_TABLE",
+    "sponsors": "STREAMING_TABLE",
+    "waitlist": "STREAMING_TABLE",
+    "weather_lausanne": "STREAMING_TABLE"
+  },
+  "landed_tables": [
+    {
+      "table_name": "courts",
+      "row_count": "16",
+      "source_files": "1",
+      "rescued_rows": "0",
+      "table_type": "STREAMING_TABLE"
+    },
+    {
+      "table_name": "players",
+      "row_count": "3000",
+      "source_files": "1",
+      "rescued_rows": "0",
+      "table_type": "STREAMING_TABLE"
+    },
+    {
+      "table_name": "corporate_accounts",
+      "row_count": "25",
+      "source_files": "1",
+      "rescued_rows": "0",
+      "table_type": "STREAMING_TABLE"
+    },
+    {
+      "table_name": "pass_wallets",
+      "row_count": "1120",
+      "source_files": "1",
+      "rescued_rows": "0",
+      "table_type": "STREAMING_TABLE"
+    },
+    {
+      "table_name": "pass_transactions",
+      "row_count": "6089",
+      "source_files": "1",
+      "rescued_rows": "0",
+      "table_type": "STREAMING_TABLE"
+    },
+    {
+      "table_name": "court_blocks",
+      "row_count": "405",
+      "source_files": "1",
+      "rescued_rows": "0",
+      "table_type": "STREAMING_TABLE"
+    },
+    {
+      "table_name": "bookings",
+      "row_count": "19915",
+      "source_files": "1",
+      "rescued_rows": "0",
+      "table_type": "STREAMING_TABLE"
+    },
+    {
+      "table_name": "booking_participants",
+      "row_count": "64066",
+      "source_files": "1",
+      "rescued_rows": "0",
+      "table_type": "STREAMING_TABLE"
+    },
+    {
+      "table_name": "booking_events",
+      "row_count": "39479",
+      "source_files": "1",
+      "rescued_rows": "0",
+      "table_type": "STREAMING_TABLE"
+    },
+    {
+      "table_name": "waitlist",
+      "row_count": "1332",
+      "source_files": "1",
+      "rescued_rows": "0",
+      "table_type": "STREAMING_TABLE"
+    },
+    {
+      "table_name": "check_ins",
+      "row_count": "17098",
+      "source_files": "1",
+      "rescued_rows": "0",
+      "table_type": "STREAMING_TABLE"
+    },
+    {
+      "table_name": "weather_lausanne",
+      "row_count": "182",
+      "source_files": "1",
+      "rescued_rows": "0",
+      "table_type": "STREAMING_TABLE"
+    },
+    {
+      "table_name": "calendar",
+      "row_count": "182",
+      "source_files": "1",
+      "rescued_rows": "0",
+      "table_type": "STREAMING_TABLE"
+    },
+    {
+      "table_name": "sponsors",
+      "row_count": "5",
+      "source_files": "1",
+      "rescued_rows": "0",
+      "table_type": "STREAMING_TABLE"
+    },
+    {
+      "table_name": "sponsor_contracts",
+      "row_count": "5",
+      "source_files": "1",
+      "rescued_rows": "0",
+      "table_type": "STREAMING_TABLE"
+    },
+    {
+      "table_name": "sponsor_activations",
+      "row_count": "4253",
+      "source_files": "1",
+      "rescued_rows": "0",
+      "table_type": "STREAMING_TABLE"
+    }
+  ],
+  "example_source_file": "/Volumes/serverless_stable_yqq46w_catalog/b4l_bronze/landing/bookings/part-00000-tid-687344793147587340-042af572-5dfe-4ceb-b2f4-a52597d4c525-12317-1-c000.json",
+  "gold_row_counts": [
+    {
+      "table_name": "court_utilization_hourly",
+      "row_count": "37376"
+    },
+    {
+      "table_name": "daily_kpis",
+      "row_count": "182"
+    },
+    {
+      "table_name": "player_features",
+      "row_count": "3000"
+    },
+    {
+      "table_name": "slot_features",
+      "row_count": "4437"
+    },
+    {
+      "table_name": "sponsor_metrics",
+      "row_count": "120"
+    },
+    {
+      "table_name": "slot_price_recommendations",
+      "row_count": "342"
+    },
+    {
+      "table_name": "player_scores",
+      "row_count": "1895"
+    },
+    {
+      "table_name": "booking_cancellation_risk",
+      "row_count": "469"
+    },
+    {
+      "table_name": "static_vs_dynamic_revenue",
+      "row_count": "288"
+    },
+    {
+      "table_name": "slot_demand_curves",
+      "row_count": "6644"
+    }
+  ],
+  "silver_bookings_quarantined": 39,
+  "generator_data_quality_report": [
+    {
+      "run_id": "70a47dcf0aa0",
+      "run_ts": "2026-11-29T18:57:33.000Z",
+      "check_name": "base_price_matches_tariff",
+      "category": "hard_rule",
+      "passed": "true",
+      "observed": "0",
+      "expected": "0"
+    },
+    {
+      "run_id": "70a47dcf0aa0",
+      "run_ts": "2026-11-29T18:57:33.000Z",
+      "check_name": "bookings_within_rentable_hours_on_open_days",
+      "category": "hard_rule",
+      "passed": "true",
+      "observed": "0",
+      "expected": "0"
+    },
+    {
+      "run_id": "70a47dcf0aa0",
+      "run_ts": "2026-11-29T18:57:33.000Z",
+      "check_name": "check_ins_only_for_completed_bookings",
+      "category": "hard_rule",
+      "passed": "true",
+      "observed": "0",
+      "expected": "0"
+    },
+    {
+      "run_id": "70a47dcf0aa0",
+      "run_ts": "2026-11-29T18:57:33.000Z",
+      "check_name": "chrono_never_used_after_expiry",
+      "category": "hard_rule",
+      "passed": "true",
+      "observed": "0",
+      "expected": "0"
+    },
+    {
+      "run_id": "70a47dcf0aa0",
+      "run_ts": "2026-11-29T18:57:33.000Z",
+      "check_name": "demo_chrono_near_expiry",
+      "category": "hard_rule",
+      "passed": "true",
+      "observed": "days_left=7 hours=21",
+      "expected": "2-10 days, >= 3 hours"
+    },
+    {
+      "run_id": "70a47dcf0aa0",
+      "run_ts": "2026-11-29T18:57:33.000Z",
+      "check_name": "demo_drifter_drop",
+      "category": "hard_rule",
+      "passed": "true",
+      "observed": "prev30=20 last30=2",
+      "expected": "prev>=5, drop>35%"
+    },
+    {
+      "run_id": "70a47dcf0aa0",
+      "run_ts": "2026-11-29T18:57:33.000Z",
+      "check_name": "demo_late_canceller",
+      "category": "hard_rule",
+      "passed": "true",
+      "observed": "late_or_no_show=9 upcoming_thu=1",
+      "expected": "history >= 2 and an upcoming Thursday booking"
+    },
+    {
+      "run_id": "70a47dcf0aa0",
+      "run_ts": "2026-11-29T18:57:33.000Z",
+      "check_name": "demo_quiet_tuesday_lunch_behind_pace",
+      "category": "hard_rule",
+      "passed": "true",
+      "observed": "on_books=6 usual_at_same_lead=11.9",
+      "expected": "< 0.75x usual pace"
+    },
+    {
+      "run_id": "70a47dcf0aa0",
+      "run_ts": "2026-11-29T18:57:33.000Z",
+      "check_name": "demo_rainy_saturday_ahead_of_pace",
+      "category": "hard_rule",
+      "passed": "true",
+      "observed": "on_books=70 usual_dry_at_same_lead=19.6",
+      "expected": "> 1.15x usual dry-Saturday pace"
+    },
+    {
+      "run_id": "70a47dcf0aa0",
+      "run_ts": "2026-11-29T18:57:33.000Z",
+      "check_name": "every_completed_booking_checked_in",
+      "category": "hard_rule",
+      "passed": "true",
+      "observed": "0",
+      "expected": "0"
+    },
+    {
+      "run_id": "70a47dcf0aa0",
+      "run_ts": "2026-11-29T18:57:33.000Z",
+      "check_name": "hour_pass_bookings_pay_zero_cash",
+      "category": "hard_rule",
+      "passed": "true",
+      "observed": "0",
+      "expected": "0"
+    },
+    {
+      "run_id": "70a47dcf0aa0",
+      "run_ts": "2026-11-29T18:57:33.000Z",
+      "check_name": "late_cancel_and_no_show_billed",
+      "category": "hard_rule",
+      "passed": "true",
+      "observed": "0",
+      "expected": "0"
+    },
+    {
+      "run_id": "70a47dcf0aa0",
+      "run_ts": "2026-11-29T18:57:33.000Z",
+      "check_name": "no_booking_during_court_block",
+      "category": "hard_rule",
+      "passed": "true",
+      "observed": "0",
+      "expected": "0"
+    },
+    {
+      "run_id": "70a47dcf0aa0",
+      "run_ts": "2026-11-29T18:57:33.000Z",
+      "check_name": "no_double_booking",
+      "category": "hard_rule",
+      "passed": "true",
+      "observed": "0",
+      "expected": "0"
+    },
+    {
+      "run_id": "70a47dcf0aa0",
+      "run_ts": "2026-11-29T18:57:33.000Z",
+      "check_name": "participants_match_party_size_and_booker",
+      "category": "hard_rule",
+      "passed": "true",
+      "observed": "0",
+      "expected": "0"
+    },
+    {
+      "run_id": "70a47dcf0aa0",
+      "run_ts": "2026-11-29T18:57:33.000Z",
+      "check_name": "pass_wallets_never_negative",
+      "category": "hard_rule",
+      "passed": "true",
+      "observed": "0",
+      "expected": "0"
+    },
+    {
+      "run_id": "70a47dcf0aa0",
+      "run_ts": "2026-11-29T18:57:33.000Z",
+      "check_name": "static_history_pays_published_tariff",
+      "category": "hard_rule",
+      "passed": "true",
+      "observed": "0",
+      "expected": "0"
+    },
+    {
+      "run_id": "70a47dcf0aa0",
+      "run_ts": "2026-11-29T18:57:33.000Z",
+      "check_name": "tier_matches_start_time",
+      "category": "hard_rule",
+      "passed": "true",
+      "observed": "0",
+      "expected": "0"
+    },
+    {
+      "run_id": "70a47dcf0aa0",
+      "run_ts": "2026-11-29T18:57:33.000Z",
+      "check_name": "waitlist_resolutions_consistent",
+      "category": "hard_rule",
+      "passed": "true",
+      "observed": "0",
+      "expected": "0"
+    },
+    {
+      "run_id": "70a47dcf0aa0",
+      "run_ts": "2026-11-29T18:57:33.000Z",
+      "check_name": "activity_skew_top20_share",
+      "category": "statistical",
+      "passed": "true",
+      "observed": "0.586",
+      "expected": "0.50-0.70"
+    },
+    {
+      "run_id": "70a47dcf0aa0",
+      "run_ts": "2026-11-29T18:57:33.000Z",
+      "check_name": "autumn_peak_above_july",
+      "category": "statistical",
+      "passed": "true",
+      "observed": "{6: 0.634, 7: 0.472, 8: 0.584, 9: 0.674, 10: 0.674, 11: 0.715}",
+      "expected": "Oct/Nov > Jul + 0.05"
+    },
+    {
+      "run_id": "70a47dcf0aa0",
+      "run_ts": "2026-11-29T18:57:33.000Z",
+      "check_name": "churn_label_base_rate",
+      "category": "statistical",
+      "passed": "true",
+      "observed": "0.0992",
+      "expected": "0.08-0.20"
+    },
+    {
+      "run_id": "70a47dcf0aa0",
+      "run_ts": "2026-11-29T18:57:33.000Z",
+      "check_name": "demo_canceller_slot_has_waitlist",
+      "category": "statistical",
+      "passed": "true",
+      "observed": "open_requests=5",
+      "expected": ">= 1 open waitlist request covering the canceller's start"
+    },
+    {
+      "run_id": "70a47dcf0aa0",
+      "run_ts": "2026-11-29T18:57:33.000Z",
+      "check_name": "late_cancel_no_show_rate",
+      "category": "statistical",
+      "passed": "true",
+      "observed": "0.0717",
+      "expected": "0.06-0.10"
+    },
+    {
+      "run_id": "70a47dcf0aa0",
+      "run_ts": "2026-11-29T18:57:33.000Z",
+      "check_name": "occupancy_evening_mon_thu_term",
+      "category": "statistical",
+      "passed": "true",
+      "observed": "0.899",
+      "expected": "0.85-0.97"
+    },
+    {
+      "run_id": "70a47dcf0aa0",
+      "run_ts": "2026-11-29T18:57:33.000Z",
+      "check_name": "occupancy_lunch_term",
+      "category": "statistical",
+      "passed": "true",
+      "observed": "0.73",
+      "expected": "0.6-0.75"
+    },
+    {
+      "run_id": "70a47dcf0aa0",
+      "run_ts": "2026-11-29T18:57:33.000Z",
+      "check_name": "occupancy_weekday_morning_term",
+      "category": "statistical",
+      "passed": "true",
+      "observed": "0.38",
+      "expected": "0.3-0.45"
+    },
+    {
+      "run_id": "70a47dcf0aa0",
+      "run_ts": "2026-11-29T18:57:33.000Z",
+      "check_name": "occupancy_weekend_term",
+      "category": "statistical",
+      "passed": "true",
+      "observed": "0.812",
+      "expected": "0.7-0.9"
+    },
+    {
+      "run_id": "70a47dcf0aa0",
+      "run_ts": "2026-11-29T18:57:33.000Z",
+      "check_name": "rainy_weekend_demand_lift",
+      "category": "statistical",
+      "passed": "true",
+      "observed": "0.249",
+      "expected": ">= 0.10"
+    },
+    {
+      "run_id": "70a47dcf0aa0",
+      "run_ts": "2026-11-29T18:57:33.000Z",
+      "check_name": "sponsor_monthly_segments_k_anonymous",
+      "category": "statistical",
+      "passed": "true",
+      "observed": "min=285",
+      "expected": ">= 10 per cell"
+    },
+    {
+      "run_id": "70a47dcf0aa0",
+      "run_ts": "2026-11-29T18:57:33.000Z",
+      "check_name": "summer_dip_visible",
+      "category": "statistical",
+      "passed": "true",
+      "observed": "0.46",
+      "expected": "< term 0.636 - 0.05"
+    }
+  ]
+}

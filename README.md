@@ -49,7 +49,10 @@ The Lakeflow Job ([`resources/b4l_demo_job.job.yml`](resources/b4l_demo_job.job.
 serverless: generate, pipeline (full refresh, since each run replaces the landing files), then Genie, tools and
 sponsors in one branch and train, score, Lakebase and backtest in the other. On the reference run, 16 feeds were
 ingested with 0 rows off-contract; silver quarantined 39 bad bookings, removed 196 duplicate events and flagged 26
-malformed phone numbers. With real data, only the landing step changes: a Deciplus export or API pull writes to the
+malformed phone numbers. The captured outputs of that run are committed in
+[`evidence/run_25222578340324/`](evidence/run_25222578340324/README.md): task states and timings, the pipeline's
+event-log metrics per flow (Auto Loader sources, output rows, every expectation's passed and failed records), table
+checks, and each notebook task's printed outputs. With real data, only the landing step changes: a Deciplus export or API pull writes to the
 same volume.
 
 **Who owns the outcome.** Accountable for the headline (about CHF 50k a year): Dominique, Direction of B4L Fondation.
@@ -133,6 +136,16 @@ databricks bundle run b4l_demo_job                               # generate -> p
 - On first run, the generator creates the secret scope `b4l` with a random `pseudonymisation_key`. Keep it: changing the key changes every `player_uuid`. The pipeline reads it with `dbutils.secrets.get` and fails if it is missing.
 - `setup_sponsors` maps the job owner to SP001 (widget `demo_sponsor_user`, `demo_sponsor_id`) and grants the Sponsor Portal's service principal; deploy both apps before the job, or rerun `--only setup_sponsors`.
 - The app is granted access by the `setup_genie` task. If the app didn't exist yet when the job ran, run `databricks bundle run b4l_demo_job --only setup_genie` after deploying it.
+
+### Capture run evidence
+
+```bash
+python3 scripts/capture_run_evidence.py --profile fevm-serverless-stable-yqq46w   # latest successful run, or --run-id
+```
+
+Writes `evidence/run_<run_id>/` from the job run, the pipeline event log, Unity Catalog checks and the exported
+notebook outputs. The run owner's email, workspace URL and ids are replaced with placeholders; the script fails if
+any is left.
 
 ### Run the app locally
 

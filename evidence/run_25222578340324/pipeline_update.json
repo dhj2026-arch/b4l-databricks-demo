@@ -1,0 +1,481 @@
+{
+  "pipeline_id": "52efd6f7-b057-4bdd-8b51-d35a97de2605",
+  "update_id": "6f9d098e-cc40-4729-ba6d-2bf080b366ba",
+  "state": "COMPLETED",
+  "full_refresh": true,
+  "flows": {
+    "serverless_stable_yqq46w_catalog.b4l_bronze.booking_events": {
+      "output_rows": 39479,
+      "dropped_records": 0,
+      "sources": [
+        "CloudFilesSource[/Volumes/serverless_stable_yqq46w_catalog/b4l_bronze/landing/booking_events]"
+      ],
+      "expectations": {
+        "matches_bronze_contract": {
+          "passed_records": 39479,
+          "failed_records": 0
+        }
+      }
+    },
+    "serverless_stable_yqq46w_catalog.b4l_bronze.booking_participants": {
+      "output_rows": 64066,
+      "dropped_records": 0,
+      "sources": [
+        "CloudFilesSource[/Volumes/serverless_stable_yqq46w_catalog/b4l_bronze/landing/booking_participants]"
+      ],
+      "expectations": {
+        "matches_bronze_contract": {
+          "passed_records": 64066,
+          "failed_records": 0
+        }
+      }
+    },
+    "serverless_stable_yqq46w_catalog.b4l_bronze.bookings": {
+      "output_rows": 19915,
+      "dropped_records": 0,
+      "sources": [
+        "CloudFilesSource[/Volumes/serverless_stable_yqq46w_catalog/b4l_bronze/landing/bookings]"
+      ],
+      "expectations": {
+        "matches_bronze_contract": {
+          "passed_records": 19915,
+          "failed_records": 0
+        }
+      }
+    },
+    "serverless_stable_yqq46w_catalog.b4l_bronze.calendar": {
+      "output_rows": 182,
+      "dropped_records": 0,
+      "sources": [
+        "CloudFilesSource[/Volumes/serverless_stable_yqq46w_catalog/b4l_bronze/landing/calendar]"
+      ],
+      "expectations": {
+        "matches_bronze_contract": {
+          "passed_records": 182,
+          "failed_records": 0
+        }
+      }
+    },
+    "serverless_stable_yqq46w_catalog.b4l_bronze.check_ins": {
+      "output_rows": 17098,
+      "dropped_records": 0,
+      "sources": [
+        "CloudFilesSource[/Volumes/serverless_stable_yqq46w_catalog/b4l_bronze/landing/check_ins]"
+      ],
+      "expectations": {
+        "matches_bronze_contract": {
+          "passed_records": 17098,
+          "failed_records": 0
+        }
+      }
+    },
+    "serverless_stable_yqq46w_catalog.b4l_bronze.corporate_accounts": {
+      "output_rows": 25,
+      "dropped_records": 0,
+      "sources": [
+        "CloudFilesSource[/Volumes/serverless_stable_yqq46w_catalog/b4l_bronze/landing/corporate_accounts]"
+      ],
+      "expectations": {
+        "matches_bronze_contract": {
+          "passed_records": 25,
+          "failed_records": 0
+        }
+      }
+    },
+    "serverless_stable_yqq46w_catalog.b4l_bronze.court_blocks": {
+      "output_rows": 405,
+      "dropped_records": 0,
+      "sources": [
+        "CloudFilesSource[/Volumes/serverless_stable_yqq46w_catalog/b4l_bronze/landing/court_blocks]"
+      ],
+      "expectations": {
+        "matches_bronze_contract": {
+          "passed_records": 405,
+          "failed_records": 0
+        }
+      }
+    },
+    "serverless_stable_yqq46w_catalog.b4l_bronze.courts": {
+      "output_rows": 16,
+      "dropped_records": 0,
+      "sources": [
+        "CloudFilesSource[/Volumes/serverless_stable_yqq46w_catalog/b4l_bronze/landing/courts]"
+      ],
+      "expectations": {
+        "matches_bronze_contract": {
+          "passed_records": 16,
+          "failed_records": 0
+        }
+      }
+    },
+    "serverless_stable_yqq46w_catalog.b4l_bronze.pass_transactions": {
+      "output_rows": 6089,
+      "dropped_records": 0,
+      "sources": [
+        "CloudFilesSource[/Volumes/serverless_stable_yqq46w_catalog/b4l_bronze/landing/pass_transactions]"
+      ],
+      "expectations": {
+        "matches_bronze_contract": {
+          "passed_records": 6089,
+          "failed_records": 0
+        }
+      }
+    },
+    "serverless_stable_yqq46w_catalog.b4l_bronze.pass_wallets": {
+      "output_rows": 1120,
+      "dropped_records": 0,
+      "sources": [
+        "CloudFilesSource[/Volumes/serverless_stable_yqq46w_catalog/b4l_bronze/landing/pass_wallets]"
+      ],
+      "expectations": {
+        "matches_bronze_contract": {
+          "passed_records": 1120,
+          "failed_records": 0
+        }
+      }
+    },
+    "serverless_stable_yqq46w_catalog.b4l_bronze.players": {
+      "output_rows": 3000,
+      "dropped_records": 0,
+      "sources": [
+        "CloudFilesSource[/Volumes/serverless_stable_yqq46w_catalog/b4l_bronze/landing/players]"
+      ],
+      "expectations": {
+        "matches_bronze_contract": {
+          "passed_records": 3000,
+          "failed_records": 0
+        }
+      }
+    },
+    "serverless_stable_yqq46w_catalog.b4l_bronze.sponsor_activations": {
+      "output_rows": 4253,
+      "dropped_records": 0,
+      "sources": [
+        "CloudFilesSource[/Volumes/serverless_stable_yqq46w_catalog/b4l_bronze/landing/sponsor_activations]"
+      ],
+      "expectations": {
+        "matches_bronze_contract": {
+          "passed_records": 4253,
+          "failed_records": 0
+        }
+      }
+    },
+    "serverless_stable_yqq46w_catalog.b4l_bronze.sponsor_contracts": {
+      "output_rows": 5,
+      "dropped_records": 0,
+      "sources": [
+        "CloudFilesSource[/Volumes/serverless_stable_yqq46w_catalog/b4l_bronze/landing/sponsor_contracts]"
+      ],
+      "expectations": {
+        "matches_bronze_contract": {
+          "passed_records": 5,
+          "failed_records": 0
+        }
+      }
+    },
+    "serverless_stable_yqq46w_catalog.b4l_bronze.sponsors": {
+      "output_rows": 5,
+      "dropped_records": 0,
+      "sources": [
+        "CloudFilesSource[/Volumes/serverless_stable_yqq46w_catalog/b4l_bronze/landing/sponsors]"
+      ],
+      "expectations": {
+        "matches_bronze_contract": {
+          "passed_records": 5,
+          "failed_records": 0
+        }
+      }
+    },
+    "serverless_stable_yqq46w_catalog.b4l_bronze.waitlist": {
+      "output_rows": 1332,
+      "dropped_records": 0,
+      "sources": [
+        "CloudFilesSource[/Volumes/serverless_stable_yqq46w_catalog/b4l_bronze/landing/waitlist]"
+      ],
+      "expectations": {
+        "matches_bronze_contract": {
+          "passed_records": 1332,
+          "failed_records": 0
+        }
+      }
+    },
+    "serverless_stable_yqq46w_catalog.b4l_bronze.weather_lausanne": {
+      "output_rows": 182,
+      "dropped_records": 0,
+      "sources": [
+        "CloudFilesSource[/Volumes/serverless_stable_yqq46w_catalog/b4l_bronze/landing/weather_lausanne]"
+      ],
+      "expectations": {
+        "matches_bronze_contract": {
+          "passed_records": 182,
+          "failed_records": 0
+        }
+      }
+    },
+    "serverless_stable_yqq46w_catalog.b4l_gold.court_utilization_hourly": {
+      "output_rows": 37376,
+      "dropped_records": 0,
+      "sources": [],
+      "expectations": {}
+    },
+    "serverless_stable_yqq46w_catalog.b4l_gold.daily_kpis": {
+      "output_rows": 182,
+      "dropped_records": 0,
+      "sources": [],
+      "expectations": {}
+    },
+    "serverless_stable_yqq46w_catalog.b4l_gold.player_features": {
+      "output_rows": 3000,
+      "dropped_records": 0,
+      "sources": [],
+      "expectations": {}
+    },
+    "serverless_stable_yqq46w_catalog.b4l_gold.slot_features": {
+      "output_rows": 4437,
+      "dropped_records": 0,
+      "sources": [],
+      "expectations": {}
+    },
+    "serverless_stable_yqq46w_catalog.b4l_gold.sponsor_metrics": {
+      "output_rows": 120,
+      "dropped_records": 0,
+      "sources": [],
+      "expectations": {}
+    },
+    "serverless_stable_yqq46w_catalog.b4l_silver.booking_events": {
+      "output_rows": 39283,
+      "dropped_records": 0,
+      "sources": [],
+      "expectations": {
+        "valid_event_type": {
+          "passed_records": 39283,
+          "failed_records": 0
+        },
+        "single_delivery": {
+          "passed_records": 39087,
+          "failed_records": 196
+        },
+        "on_time_ingestion": {
+          "passed_records": 39029,
+          "failed_records": 254
+        }
+      }
+    },
+    "serverless_stable_yqq46w_catalog.b4l_silver.booking_participants": {
+      "output_rows": 64066,
+      "dropped_records": 0,
+      "sources": [],
+      "expectations": {
+        "has_player_uuid": {
+          "passed_records": 64066,
+          "failed_records": 0
+        },
+        "known_booking": {
+          "passed_records": 64066,
+          "failed_records": 0
+        }
+      }
+    },
+    "serverless_stable_yqq46w_catalog.b4l_silver.bookings": {
+      "output_rows": 19876,
+      "dropped_records": 39,
+      "sources": [],
+      "expectations": {
+        "valid_status": {
+          "passed_records": 19915,
+          "failed_records": 0
+        },
+        "valid_party_size": {
+          "passed_records": 19895,
+          "failed_records": 20
+        },
+        "has_booker": {
+          "passed_records": 19915,
+          "failed_records": 0
+        },
+        "positive_duration": {
+          "passed_records": 19915,
+          "failed_records": 0
+        },
+        "known_court": {
+          "passed_records": 19896,
+          "failed_records": 19
+        },
+        "start_before_end": {
+          "passed_records": 19915,
+          "failed_records": 0
+        }
+      }
+    },
+    "serverless_stable_yqq46w_catalog.b4l_silver.bookings_quarantine": {
+      "output_rows": 39,
+      "dropped_records": 0,
+      "sources": [],
+      "expectations": {}
+    },
+    "serverless_stable_yqq46w_catalog.b4l_silver.calendar": {
+      "output_rows": 182,
+      "dropped_records": 0,
+      "sources": [],
+      "expectations": {
+        "valid_day_type": {
+          "passed_records": 182,
+          "failed_records": 0
+        },
+        "has_date": {
+          "passed_records": 182,
+          "failed_records": 0
+        }
+      }
+    },
+    "serverless_stable_yqq46w_catalog.b4l_silver.check_ins": {
+      "output_rows": 17098,
+      "dropped_records": 0,
+      "sources": [],
+      "expectations": {
+        "known_booking": {
+          "passed_records": 17098,
+          "failed_records": 0
+        },
+        "positive_persons": {
+          "passed_records": 17098,
+          "failed_records": 0
+        }
+      }
+    },
+    "serverless_stable_yqq46w_catalog.b4l_silver.corporate_accounts": {
+      "output_rows": 25,
+      "dropped_records": 0,
+      "sources": [],
+      "expectations": {
+        "has_account_id": {
+          "passed_records": 25,
+          "failed_records": 0
+        }
+      }
+    },
+    "serverless_stable_yqq46w_catalog.b4l_silver.court_blocks": {
+      "output_rows": 405,
+      "dropped_records": 0,
+      "sources": [],
+      "expectations": {
+        "valid_block_window": {
+          "passed_records": 405,
+          "failed_records": 0
+        }
+      }
+    },
+    "serverless_stable_yqq46w_catalog.b4l_silver.courts": {
+      "output_rows": 16,
+      "dropped_records": 0,
+      "sources": [],
+      "expectations": {
+        "has_court_id": {
+          "passed_records": 16,
+          "failed_records": 0
+        }
+      }
+    },
+    "serverless_stable_yqq46w_catalog.b4l_silver.pass_wallets": {
+      "output_rows": 1120,
+      "dropped_records": 0,
+      "sources": [],
+      "expectations": {
+        "has_player_uuid": {
+          "passed_records": 1120,
+          "failed_records": 0
+        },
+        "non_negative_balance": {
+          "passed_records": 1120,
+          "failed_records": 0
+        }
+      }
+    },
+    "serverless_stable_yqq46w_catalog.b4l_silver.players": {
+      "output_rows": 3000,
+      "dropped_records": 0,
+      "sources": [],
+      "expectations": {
+        "valid_phone_format": {
+          "passed_records": 2974,
+          "failed_records": 26
+        },
+        "has_player_uuid": {
+          "passed_records": 3000,
+          "failed_records": 0
+        },
+        "valid_email_format": {
+          "passed_records": 2922,
+          "failed_records": 78
+        }
+      }
+    },
+    "serverless_stable_yqq46w_catalog.b4l_silver.sponsor_activations": {
+      "output_rows": 4253,
+      "dropped_records": 0,
+      "sources": [],
+      "expectations": {
+        "known_activation_type": {
+          "passed_records": 4253,
+          "failed_records": 0
+        }
+      }
+    },
+    "serverless_stable_yqq46w_catalog.b4l_silver.sponsor_contracts": {
+      "output_rows": 5,
+      "dropped_records": 0,
+      "sources": [],
+      "expectations": {
+        "valid_contract_dates": {
+          "passed_records": 5,
+          "failed_records": 0
+        },
+        "known_package": {
+          "passed_records": 5,
+          "failed_records": 0
+        }
+      }
+    },
+    "serverless_stable_yqq46w_catalog.b4l_silver.sponsors": {
+      "output_rows": 5,
+      "dropped_records": 0,
+      "sources": [],
+      "expectations": {
+        "has_sponsor_id": {
+          "passed_records": 5,
+          "failed_records": 0
+        }
+      }
+    },
+    "serverless_stable_yqq46w_catalog.b4l_silver.waitlist": {
+      "output_rows": 1332,
+      "dropped_records": 0,
+      "sources": [],
+      "expectations": {
+        "has_player_uuid": {
+          "passed_records": 1332,
+          "failed_records": 0
+        },
+        "valid_party_size": {
+          "passed_records": 1332,
+          "failed_records": 0
+        },
+        "valid_window": {
+          "passed_records": 1332,
+          "failed_records": 0
+        }
+      }
+    },
+    "serverless_stable_yqq46w_catalog.b4l_silver.weather": {
+      "output_rows": 182,
+      "dropped_records": 0,
+      "sources": [],
+      "expectations": {
+        "has_date": {
+          "passed_records": 182,
+          "failed_records": 0
+        }
+      }
+    }
+  }
+}

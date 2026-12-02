@@ -61,7 +61,16 @@ SCORE_COLUMNS: dict[str, list[str]] = {
         "expected_new_revenue_chf", "expected_revenue_chf", "is_tariff", "is_recommended", "model_version",
         "as_of_date",
     ],
+    "booking_cancellation_risk": [
+        "booking_id", "booker_uuid", "court_id", "start_ts", "tier", "party_size", "payment_method", "lead_time_h",
+        "booker_prior_bookings", "booker_prior_late_rate", "late_cancel_probability", "risk_band",
+        "open_waitlist_matches", "suggested_action", "model_version", "as_of_date",
+    ],
 }
+# Same as src/b4l/scoring.py CANCEL_BANDS and cancellation_scores (checked by tests/test_staff_app_contract.py).
+CANCEL_BANDS = ((0.15, "high"), (0.08, "medium"))
+CANCEL_ACTION_WAITLIST = "Confirm with the booker 24 h before; line up the next waitlisted player"
+CANCEL_ACTION_REMINDER = "Send a reminder 24 h before (late cancellations are billed in full)"
 # Subset of gold.slot_price_recommendations read by the Pricing impact tab.
 PRICE_REC_COLUMNS = [
     "slot_key", "slot_date", "slot_start_ts", "tier", "base_price_chf", "recommended_price_chf", "price_change_pct",
@@ -464,6 +473,47 @@ def price_recommendations(as_of: date) -> pd.DataFrame:
     r["applied_rule"] = np.where(r["booked_courts_now"] >= r["courts_available"], "fully_booked",
                                  np.where(r["price_change_pct"] == 0, "keep_tariff", "within_bounds"))
     return r[PRICE_REC_COLUMNS].reset_index(drop=True)
+
+
+def _cancel_band(p: float) -> str:
+    return next((label for cut, label in CANCEL_BANDS if p >= cut), "low")
+
+
+def _cancel_action(band: str, waitlist: int) -> str:
+    if band == "high":
+        return CANCEL_ACTION_WAITLIST if waitlist > 0 else CANCEL_ACTION_REMINDER
+    return "No action"
+
+
+@lru_cache(maxsize=4)
+def booking_cancellation_risk(as_of: date) -> pd.DataFrame:
+    """One row per upcoming booking in the next 7 days, plus the seeded Thursday 19:00 demo booking."""
+    rows = []
+    for offset in range(7):
+        day = as_of + timedelta(days=offset)
+        for s in slot_features(day, as_of).itertuples(index=False):
+            rng = _rng("cancel", s.slot_key)
+            courts = rng.choice(d.COURT_IDS, size=int(s.booked_courts_now), replace=False)
+            for i, court in enumerate(courts):
+                prior = int(rng.poisson(8))
+                late = int(rng.binomial(prior, float(rng.beta(1.0, 12.0)))) if prior else 0
+                rate = late / prior if prior else 0.0
+                p = float(np.clip(0.03 + 0.5 * rate + rng.normal(0, 0.01), 0.005, 0.6))
+                band = _cancel_band(p)
+                wl = int(s.waitlist_requests)
+                rows.append((f"M{s.slot_key[5:7]}{s.slot_key[8:10]}{s.slot_key[11:]}{i:02d}",
+                             _uuid(int(rng.integers(N_PLAYERS))), str(court), s.slot_start_ts, s.tier,
+                             int(rng.choice([2, 4])), str(rng.choice(["on_site", "prepaid", "pass"])),
+                             round(float(rng.uniform(6, 300)), 1), prior, round(rate, 4), round(p, 4), band, wl,
+                             _cancel_action(band, wl), 1, as_of))
+    thu = as_of + timedelta(days=(3 - as_of.weekday()) % 7 or 7)
+    if thu - as_of < timedelta(days=7) and d.day_type(thu) != "closed":
+        start = datetime.combine(thu, time(19, 0))
+        rows = [r for r in rows if not (r[3] == start and r[2] == "Court_05")]
+        rows.append(("B019160", _uuid(791), "Court_05", start, d.EVENING, 4, "on_site", 214.0, 11, round(8 / 11, 4),
+                     0.2890, "high", 5, CANCEL_ACTION_WAITLIST, 1, as_of))
+    df = pd.DataFrame(rows, columns=SCORE_COLUMNS["booking_cancellation_risk"])
+    return df.sort_values("late_cancel_probability", ascending=False).reset_index(drop=True)
 
 
 # ---------------------------------------------------------------- sponsors (staff "Sponsors" tab)

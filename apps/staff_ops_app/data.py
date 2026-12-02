@@ -82,6 +82,8 @@ class Backend(Protocol):
 
     def price_recommendations(self) -> pd.DataFrame: ...
 
+    def cancellation_risk(self, day: date) -> pd.DataFrame: ...
+
     def day_context(self, start: date, n_days: int = 1) -> pd.DataFrame: ...
 
     def guardrail(self, slot_id: str, price: float) -> dict | None: ...
@@ -119,6 +121,10 @@ AT_RISK_COLUMNS = [
 CHRONO_COLUMNS = [
     "player_uuid", "segment", "preferred_lang", "pass_hours_remaining", "pass_expires_at", "days_to_pass_expiry",
     "plays_last_30d",
+]
+CANCEL_RISK_COLUMNS = [
+    "booking_id", "booker_uuid", "court_id", "start_ts", "tier", "party_size", "booker_prior_bookings",
+    "booker_prior_late_rate", "late_cancel_probability", "risk_band", "open_waitlist_matches", "suggested_action",
 ]
 
 
@@ -172,6 +178,10 @@ class MockBackend:
 
     def price_recommendations(self) -> pd.DataFrame:
         return mock_data.price_recommendations(self._as_of)
+
+    def cancellation_risk(self, day: date) -> pd.DataFrame:
+        r = mock_data.booking_cancellation_risk(self._as_of)
+        return r[pd.to_datetime(r["start_ts"]).dt.date == day][CANCEL_RISK_COLUMNS].reset_index(drop=True)
 
     def day_context(self, start: date, n_days: int = 1) -> pd.DataFrame:
         return day_outlook.mock_day_context(start, n_days, self._as_of)
@@ -373,6 +383,13 @@ class SqlBackend:
         return self.query(
             f"SELECT {', '.join(mock_data.PRICE_REC_COLUMNS)} FROM {self.gold}.slot_price_recommendations "
             "ORDER BY slot_start_ts"
+        )
+
+    def cancellation_risk(self, day: date) -> pd.DataFrame:
+        return self.query(
+            f"""SELECT {', '.join(CANCEL_RISK_COLUMNS)} FROM {self.gold}.booking_cancellation_risk
+            WHERE to_date(start_ts) = :day ORDER BY late_cancel_probability DESC""",
+            {"day": (day.isoformat(), "DATE")},
         )
 
     def day_context(self, start: date, n_days: int = 1) -> pd.DataFrame:

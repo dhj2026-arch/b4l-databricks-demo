@@ -312,6 +312,45 @@ with tab_slots:
     elif slots is not None:
         st.info("No slot features for this day.")
 
+    ui.section("Bookings at risk of late cancellation",
+               "Annulations tardives (< 24 h) and no-shows predicted by the cancellation model")
+    risk = fetch("cancellation_risk", slot_day)
+    if risk is not None and risk.empty:
+        st.info("No scored bookings for this day: scores cover upcoming bookings (run `b4l_demo_job`).")
+    elif risk is not None:
+        high = risk["risk_band"] == "high"
+        m = st.columns(3)
+        m[0].metric("Bookings scored", len(risk))
+        m[1].metric("High risk", int(high.sum()), help="Late-cancellation probability of 15% or more")
+        m[2].metric("High risk with a waitlist", int((high & (risk["open_waitlist_matches"] > 0)).sum()),
+                    help="Someone on the waitlist could take the court if it is cancelled")
+        show_all = st.toggle("Show low-risk bookings too", key=f"risk_all_{slot_day}")
+        view = (risk if show_all else risk[risk["risk_band"] != "low"]).copy()
+        if view.empty:
+            st.caption("No medium- or high-risk bookings on this day.")
+        else:
+            view["start"] = pd.to_datetime(view["start_ts"]).dt.strftime("%H:%M")
+            view["booker"] = view["booker_uuid"].map(short_uuid)
+            prior = view["booker_prior_bookings"].fillna(0).astype(int)
+            late = (view["booker_prior_late_rate"].fillna(0) * prior).round().astype(int)
+            view["history"] = [f"{a} of {b} late" if b else "first booking" for a, b in zip(late, prior)]
+            view["late_cancel_probability"] = view["late_cancel_probability"] * 100
+            st.dataframe(
+                view[["start", "court_id", "booking_id", "booker", "party_size", "late_cancel_probability",
+                      "risk_band", "history", "open_waitlist_matches", "suggested_action"]],
+                hide_index=True, use_container_width=True, height=min(420, 40 + 35 * len(view)),
+                column_config={
+                    "start": "Start", "court_id": "Court", "booking_id": "Booking", "booker": "Booker",
+                    "party_size": "Players",
+                    "late_cancel_probability": st.column_config.ProgressColumn(
+                        "Late-cancellation risk", min_value=0, max_value=100, format="%.0f%%"),
+                    "risk_band": "Risk", "history": "Booker's past bookings",
+                    "open_waitlist_matches": "Waitlist", "suggested_action": "Suggested action",
+                },
+            )
+        st.caption("A nudge, not a penalty: confirm with the booker the day before. If the court is freed, "
+                   "Players → Concierge messages → Waitlist backfill drafts the offer for the next player.")
+
     ui.section("Price decisions · one court at a time",
                "Pick a start time, review the AI price per court, then approve it or override within the guardrails")
     flash = st.session_state.pop("decision_flash", None)

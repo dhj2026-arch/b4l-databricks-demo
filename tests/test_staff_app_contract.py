@@ -62,6 +62,35 @@ def test_mock_pricing_frames_match_score_schemas():
     assert recs["price_change_pct"].abs().max() <= domain.MAX_MOVE_PCT + 1e-9
 
 
+def test_mock_cancellation_risk_matches_scoring():
+    from b4l import scoring
+
+    assert mock_data.CANCEL_BANDS == scoring.CANCEL_BANDS
+    risk = mock_data.booking_cancellation_risk(AS_OF)
+    assert list(risk.columns) == schemas.column_names(schemas.SCORES["booking_cancellation_risk"])
+    assert set(data.CANCEL_RISK_COLUMNS) <= set(risk.columns)
+    assert risk["booking_id"].is_unique
+    expected = scoring.cancellation_scores(
+        risk[["start_ts"]], risk["late_cancel_probability"].to_numpy(), pd.DataFrame())
+    assert (expected["risk_band"] == risk["risk_band"]).all()
+    has_wl = risk["open_waitlist_matches"] > 0
+    high = risk["risk_band"] == "high"
+    assert (risk.loc[high & has_wl, "suggested_action"] == mock_data.CANCEL_ACTION_WAITLIST).all()
+    assert (risk.loc[high & ~has_wl, "suggested_action"] == mock_data.CANCEL_ACTION_REMINDER).all()
+    one = pd.DataFrame({"start_ts": [pd.Timestamp("2026-11-26 19:00")]})
+    waiting = pd.DataFrame({"status": ["open"], "window_start_ts": ["2026-11-26 18:00"],
+                            "window_end_ts": ["2026-11-26 20:00"]})
+    assert scoring.cancellation_scores(one, [0.5], waiting)["suggested_action"].iloc[0] == \
+        mock_data.CANCEL_ACTION_WAITLIST
+    assert scoring.cancellation_scores(one, [0.5], pd.DataFrame())["suggested_action"].iloc[0] == \
+        mock_data.CANCEL_ACTION_REMINDER
+    thursday = data.MockBackend(AS_OF).cancellation_risk(date(2026, 11, 26))
+    assert list(thursday.columns) == data.CANCEL_RISK_COLUMNS
+    assert thursday["late_cancel_probability"].is_monotonic_decreasing
+    demo = thursday[thursday["booking_id"] == "B019160"].iloc[0]
+    assert (demo["court_id"], demo["risk_band"], demo["open_waitlist_matches"]) == ("Court_05", "high", 5)
+
+
 def test_app_pricing_headline_matches_backtest():
     from b4l import backtest
 

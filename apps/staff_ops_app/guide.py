@@ -36,6 +36,8 @@ Each bar is a 1-hour **booking start time** on an upcoming day (bookings start o
 - **Dotted line** = usual fill rate for the same weekday and start time over the last 4 weeks.
 - **Under-filled** = booked now < slider × usual rate (default 0.6). These are the dynamic-pricing candidates.
 - **Courts available** excludes blocked courts (e.g. Bad'matin and school sessions on Tuesdays).
+- **Bookings at risk of late cancellation** lists the day's bookings with their predicted chance of a late
+  cancellation (< 24 h) or no-show. High = 15% or more; with a waitlist, line up the next player.
 
 **Reading tips**
 - The fill rate counts bookings *starting* at that exact time, not hours covered, so it is lower than the
